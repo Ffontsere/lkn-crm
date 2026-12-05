@@ -6,8 +6,10 @@
  *    i ho escriu a cada oferta (updatedBy) i al registre de canvis.
  *  - Còpia automàtica cada nit (Cron Trigger). Es guarden les 30 últimes.
  *  - Paràmetres compartits per a tot l'equip (p. ex. probabilitats per fase).
- *  - Migració automàtica: la primera vegada troba les dades de la versió anterior
- *    al KV i les copia al format nou, sense esborrar res.
+ *  - Mateixes claus de KV que la versió anterior ("crm-pipeline", "crm-pipeline-meta",
+ *    "crm-backup-…"): no cal migrar res i es pot tornar a la versió antiga en qualsevol moment.
+ *  - A més de la còpia de cada nit, fa una còpia automàtica abans de desar si l'última
+ *    té més de 6 hores (abans se'n feia una a cada desat i només se'n guardaven 10).
  *
  * Endpoints (tots amb "Authorization: Bearer <token>"):
  *   GET    /crm-pipeline                → {cards, version, updatedAt, user}
@@ -27,13 +29,15 @@
  *   ALLOW_LEGACY     "1" per defecte. Posa "0" quan tothom tingui el seu token.
  *   ALLOWED_ORIGINS  per defecte "https://ffontsere.github.io"
  *   MAX_BACKUPS      per defecte 30
- * Binding KV: el que ja tenies (LKN_DATA). Si té un altre nom, també el troba.
+ * Binding KV: LKN_DATA (el mateix que ja tenies). Secret CRM_AUTH_TOKEN: el mateix.
  */
 
-const DATA_KEY = "pipeline:v3";
-const SETTINGS_KEY = "settings:v3";
-const BACKUP_PREFIX = "backup3:";
-const AUDIT_PREFIX = "audit3:";
+const DATA_KEY = "crm-pipeline";          // array d'ofertes (igual que la versió anterior)
+const META_KEY = "crm-pipeline-meta";     // {version, updatedAt, lastBackupAt}
+const SETTINGS_KEY = "crm-settings";
+const BACKUP_PREFIX = "crm-backup-";
+const AUDIT_PREFIX = "crm-audit-";
+const AUTO_BACKUP_MS = 6 * 60 * 60 * 1000;
 const AUDIT_TTL = 60 * 60 * 24 * 90; // 90 dies
 
 // ── Utilitats ────────────────────────────────────────────────────────────
@@ -98,37 +102,14 @@ function stableStr(v) {
 const cardSig = c => { const { updatedBy, ...rest } = c || {}; return stableStr(rest); };
 
 // ── Dades ────────────────────────────────────────────────────────────────
-async function loadData(kv) {
-  const cur = await kv.get(DATA_KEY, "json");
-  if (cur && Array.isArray(cur.cards)) return cur;
-  return await migrateLegacy(kv);
+async function loadMeta(kv) {
+  return (await kv.get(META_KEY, "json")) || { version: 0, updatedAt: null };
 }
-
-// Busca al KV les dades de la versió anterior del Worker (sigui quin sigui el
-// nom de la clau) i les copia al format nou. No esborra res.
-async function migrateLegacy(kv) {
-  let best = null, cursor;
-  do {
-    const page = await kv.list({ cursor });
-    cursor = page.list_complete ? undefined : page.cursor;
-    for (const k of page.keys) {
-      const name = k.name;
-      if (name.startsWith(BACKUP_PREFIX) || name.startsWith(AUDIT_PREFIX) || name === SETTINGS_KEY) continue;
-      if (/backup|snapshot|audit/i.test(name)) continue;
-      let v;
-      try { v = await kv.get(name, "json"); } catch { continue; }
-      const cards = Array.isArray(v) ? v : (v && Array.isArray(v.cards) ? v.cards : null);
-      if (!cards) continue;
-      const version = (v && Number(v.version)) || 0;
-      const updatedAt = (v && (v.updatedAt || v.createdAt)) || null;
-      if (!best || version > best.version || (version === best.version && cards.length > best.cards.length)) {
-        best = { cards, version, updatedAt, migratedFrom: name };
-      }
-    }
-  } while (cursor);
-  const data = best || { cards: [], version: 0, updatedAt: null, migratedFrom: null };
-  await kv.put(DATA_KEY, JSON.stringify(data));
-  return data;
+async function loadData(kv) {
+  const raw = await kv.get(DATA_KEY, "json");
+  const meta = await loadMeta(kv);
+  const cards = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.cards) ? raw.cards : []);
+  return { cards, version: Number(meta.version) || 0, updatedAt: meta.updatedAt || null, meta };
 }
 
 async function appendAudit(kv, entry) {
@@ -141,12 +122,14 @@ async function appendAudit(kv, entry) {
 // ── Còpies ───────────────────────────────────────────────────────────────
 async function createBackup(kv, env, by) {
   const data = await loadData(kv);
+  if (!data.cards.length) return null;
   const createdAt = new Date().toISOString();
-  const key = BACKUP_PREFIX + createdAt;
-  const meta = { createdAt, count: data.cards.length, version: data.version, by: by || "" };
-  await kv.put(key, JSON.stringify({ cards: data.cards, version: data.version, createdAt }), { metadata: meta });
+  const key = BACKUP_PREFIX + createdAt.replace(/[:.]/g, "-");
+  const meta = { createdAt, count: data.cards.length, version: data.version, label: by || "" };
+  // Mateix format que la versió anterior: el valor és l'array d'ofertes
+  await kv.put(key, JSON.stringify(data.cards), { metadata: meta });
   await pruneBackups(kv, env);
-  return meta;
+  return { key, ...meta };
 }
 
 async function listBackups(kv) {
@@ -155,9 +138,9 @@ async function listBackups(kv) {
   do {
     const page = await kv.list({ prefix: BACKUP_PREFIX, cursor });
     cursor = page.list_complete ? undefined : page.cursor;
-    page.keys.forEach(k => out.push({ key: k.name, ...(k.metadata || { createdAt: k.name.slice(BACKUP_PREFIX.length) }) }));
+    page.keys.forEach(k => out.push({ key: k.name, createdAt: null, count: null, ...(k.metadata || {}) }));
   } while (cursor);
-  return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return out.sort((a, b) => String(b.createdAt || b.key).localeCompare(String(a.createdAt || a.key)));
 }
 
 async function pruneBackups(kv, env) {
@@ -210,7 +193,13 @@ async function handle(req, env) {
       const removed = cur.cards.filter(c => c && c.id && !nextIds.has(c.id)).map(c => c.id);
       const updatedAt = new Date().toISOString();
       const version = Number(cur.version) + 1;
-      await kv.put(DATA_KEY, JSON.stringify({ cards, version, updatedAt }));
+      let lastBackupAt = cur.meta.lastBackupAt || null;
+      if (cur.cards.length && (!lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > AUTO_BACKUP_MS)) {
+        await createBackup(kv, env, "auto-v" + cur.version);
+        lastBackupAt = updatedAt;
+      }
+      await kv.put(DATA_KEY, JSON.stringify(cards));
+      await kv.put(META_KEY, JSON.stringify({ version, updatedAt, lastBackupAt }));
       if (added.length || changed.length || removed.length) {
         await appendAudit(kv, {
           t: updatedAt, user: auth.user || "(token antic)", v: version,
@@ -237,7 +226,10 @@ async function handle(req, env) {
   }
 
   if (sub === "/backups" && req.method === "GET") return json({ backups: await listBackups(kv), max: Number(env.MAX_BACKUPS) || 30 }, 200, cors);
-  if (sub === "/backup" && req.method === "POST") return json(await createBackup(kv, env, auth.user), 200, cors);
+  if (sub === "/backup" && req.method === "POST") {
+    const r = await createBackup(kv, env, "manual " + (auth.user || ""));
+    return r ? json(r, 201, cors) : json({ error: "No hi ha dades per fer còpia" }, 404, cors);
+  }
 
   const m = sub.match(/^\/backup\/(.+)$/);
   if (m) {
@@ -245,9 +237,12 @@ async function handle(req, env) {
     if (!key.startsWith(BACKUP_PREFIX)) return json({ error: "Clau no vàlida" }, 400, cors);
     if (req.method === "GET") {
       const b = await kv.get(key, "json");
-      return b ? json(b, 200, cors) : json({ error: "No existeix" }, 404, cors);
+      if (!b) return json({ error: "No existeix" }, 404, cors);
+      const page = await kv.list({ prefix: key });
+      const meta = (page.keys[0] && page.keys[0].metadata) || {};
+      return json({ key, ...meta, cards: Array.isArray(b) ? b : (b.cards || []) }, 200, cors);
     }
-    if (req.method === "DELETE") { await kv.delete(key); return json({ ok: true }, 200, cors); }
+    if (req.method === "DELETE") { await kv.delete(key); return json({ ok: true, deleted: key }, 200, cors); }
   }
 
   if (sub === "/audit" && req.method === "GET") {
@@ -271,6 +266,6 @@ export default {
   },
   // Cron Trigger: còpia automàtica cada nit
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(createBackup(getKV(env), env, "auto"));
+    ctx.waitUntil(createBackup(getKV(env), env, "nit"));
   },
 };
