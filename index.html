@@ -2304,7 +2304,10 @@ function adoptServerUser(u){
   if(!u || typeof u !== "string") return;
   serverUser = u;
   try {
-    if(typeof VALID_USERS !== "undefined" && VALID_USERS.includes(u) && getCurrentUser() !== u) setCurrentUser(u);
+    if(typeof VALID_USERS !== "undefined"){
+      if(!VALID_USERS.includes(u) && /^[A-Z]{2,4}$/.test(u)) VALID_USERS.push(u);
+      if(VALID_USERS.includes(u) && getCurrentUser() !== u) setCurrentUser(u);
+    }
   } catch {}
 }
 async function apiGet(){
@@ -3222,7 +3225,9 @@ recomputeSharedCodes();
 // ── Constants ──
 const STALE_DAYS = 15;       // dies sense moviment per considerar parada
 const USER_KEY = "lkn_crm_user_v1";
-const VALID_USERS = ["FF","MLL","JFT","JAB","AF"];
+// Usuaris actuals. Un usuari nou només cal afegir-lo al secret USER_TOKENS del Worker:
+// quan entri amb el seu token, l'app l'afegeix a aquesta llista automàticament.
+const VALID_USERS = ["FF","MLL","JFT"];
 const COL_LABELS = Object.fromEntries(COLS.map(c=>[c.id, c.label]));
 const COL_INFO   = Object.fromEntries(COLS.map(c=>[c.id, c]));
 
