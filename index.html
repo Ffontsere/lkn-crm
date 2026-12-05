@@ -2298,6 +2298,15 @@ function updateSyncChipUI(){
 }
 
 // ── Crides API ──
+// Usuari identificat pel token personal (Worker v3). Buit = token antic compartit.
+let serverUser = "";
+function adoptServerUser(u){
+  if(!u || typeof u !== "string") return;
+  serverUser = u;
+  try {
+    if(typeof VALID_USERS !== "undefined" && VALID_USERS.includes(u) && getCurrentUser() !== u) setCurrentUser(u);
+  } catch {}
+}
 async function apiGet(){
   const cfg = getConfig();
   if(!cfg.url || !cfg.token) throw new Error("No configurat");
@@ -2310,7 +2319,9 @@ async function apiGet(){
     const text = await res.text().catch(()=>"");
     throw new Error(`GET ${res.status}: ${text||res.statusText}`);
   }
-  return res.json();
+  const data = await res.json();
+  adoptServerUser(data && data.user);
+  return data;
 }
 async function apiPut(cardsPayload, expectedVersion){
   const cfg = getConfig();
@@ -2535,7 +2546,7 @@ async function loadServerBackups(){
   try {
     const data = await apiGetBackups();
     const backups = data.backups || [];
-    count.textContent = `(${backups.length}/10)`;
+    count.textContent = `(${backups.length}/${data.max || 10})`;
     if(backups.length === 0){
       list.innerHTML = "<span style='color:var(--text3)'>No hi ha snapshots. Crea'n un ara.</span>";
       return;
@@ -3534,6 +3545,10 @@ document.getElementById("user-pill")?.addEventListener("keydown", e => {
   if(e.key === "Enter" || e.key === " ") { e.preventDefault(); promptUserSelect(); }
 });
 function promptUserSelect(){
+  if(serverUser){
+    alert(`Estàs identificat com a ${serverUser} pel teu token personal.\nPer canviar d'usuari cal canviar el token a ⚙.`);
+    return;
+  }
   const cur = getCurrentUser();
   const options = VALID_USERS.join(" / ");
   const ans = prompt(`Qui ets? (${options})\n\nL'usuari actiu marca les notes i mouments d'estat amb el teu codi.`, cur);
@@ -4891,7 +4906,7 @@ document.getElementById('bk-excel-export')?.addEventListener('click', exportToEx
 render();
 initRemoteSync().then(startPolling); // sincronitza al carregar i arrenca el polling
 // Cada dispositiu ha de dir qui és: així les notes i els canvis porten l'autor correcte
-if(!localStorage.getItem(USER_KEY)) setTimeout(promptUserSelect, 900);
+setTimeout(()=>{ if(!serverUser && !localStorage.getItem(USER_KEY)) promptUserSelect(); }, 1500);
 
 // ── Deep-link per hash: #id-{cardId} → obre el modal directament ──
 // Permet compartir URLs a un company i que s'obri directament la targeta correcta.
@@ -5091,6 +5106,35 @@ function getProbs(){
   try { return {...PROB_DEFAULT, ...JSON.parse(localStorage.getItem(PROB_KEY)||"{}")}; }
   catch { return {...PROB_DEFAULT}; }
 }
+async function apiSettings(method, settings){
+  const cfg = getConfig();
+  if(!cfg.url || !cfg.token) throw new Error("No configurat");
+  const res = await fetch(cfg.url.replace(/\/$/,"") + "/crm-pipeline/settings", {
+    method, headers: {"Authorization":"Bearer "+cfg.token, "Content-Type":"application/json"},
+    body: method === "PUT" ? JSON.stringify({settings}) : undefined,
+  });
+  if(!res.ok) throw new Error("settings " + res.status);
+  return (await res.json()).settings || {};
+}
+// Llegeix les probabilitats de l'equip del servidor (si n'hi ha) i refresca
+let probsLoadedFromServer = false;
+async function syncProbsFromServer(){
+  if(probsLoadedFromServer || !isConfigured()) return;
+  probsLoadedFromServer = true;
+  try {
+    const st = await apiSettings("GET");
+    if(st.probs && typeof st.probs === "object"){
+      localStorage.setItem(PROB_KEY, JSON.stringify({...PROB_DEFAULT, ...st.probs}));
+      const box = el("an-probs");
+      if(box){ const p = getProbs(); box.querySelectorAll("input").forEach(i=>i.value = p[i.dataset.k]); }
+      if(el("analytics-overlay").classList.contains("open")) renderAnalytics();
+    }
+  } catch { /* Worker antic sense /settings: es queden locals */ }
+}
+function saveProbsToServer(p){
+  if(!isConfigured()) return;
+  apiSettings("PUT", {probs: p}).catch(()=>{});
+}
 function initProbInputs(){
   const box = el("an-probs");
   if(!box || box.dataset.ready) return;
@@ -5103,11 +5147,13 @@ function initProbInputs(){
     cur[inp.dataset.k] = Math.max(0, Math.min(100, Number(inp.value)||0));
     inp.value = cur[inp.dataset.k];
     try { localStorage.setItem(PROB_KEY, JSON.stringify(cur)); } catch {}
+    saveProbsToServer(cur);
     renderAnalytics();
   }));
   el("an-probs-reset").addEventListener("click", ()=>{
     try { localStorage.removeItem(PROB_KEY); } catch {}
     const d = getProbs();
+    saveProbsToServer(d);
     box.querySelectorAll("input").forEach(i=>i.value = d[i.dataset.k]);
     renderAnalytics();
   });
@@ -5139,6 +5185,7 @@ function stageDurations(list){
 }
 function renderForecastFunnel(){
   initProbInputs();
+  syncProbsFromServer();
   const f = getAnFilters();
   const data = applyAnFilters(f);
   const probs = getProbs();
