@@ -811,6 +811,138 @@ html.t-lkn.dark {
 .t-lkn.dark #stat-guanyat { color:#5FD0C2 !important; }
 .t-lkn.dark #stat-conv { color:#D9B657 !important; }
 @media (prefers-reduced-motion:reduce){ html.t-lkn * { transition:none !important; animation:none !important; } }
+
+/* ══════════════ v5: vistes, accions ràpides, Avui, taula ══════════════ */
+/* Barra d'eines (tema nou) */
+.t-lkn #filterbar { flex-wrap:nowrap; position:relative; }
+.tb-views { display:flex; gap:4px; align-items:center; overflow-x:auto; scrollbar-width:none; min-width:0; flex:1 1 auto; }
+.tb-views::-webkit-scrollbar { display:none; }
+.t-lkn .tb-views .fi { font-weight:600 !important; border-radius:999px; }
+.tb-view { height:30px; padding:0 11px; border-radius:999px; border:1px solid var(--border); background:#fff; color:var(--text2); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+.tb-view.on { background:#E6F5F3; border-color:var(--lkn-teal); color:var(--lkn-dark); }
+.tb-view .x { font-size:13px; color:var(--text3); padding:0 2px; }
+.tb-view .x:hover { color:#B2301F; }
+.tb-right { display:flex; gap:6px; align-items:center; flex-shrink:0; margin-left:auto; }
+.tb-btn { height:30px; padding:0 10px; border-radius:6px; border:1px solid var(--border); background:#fff; color:var(--text); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; }
+.tb-btn:hover { border-color:var(--border2); }
+.tb-btn.on { background:#E6F5F3; border-color:var(--lkn-teal); color:var(--lkn-dark); }
+.tb-btn .n { font-family:var(--num, inherit); background:var(--lkn-teal); color:#fff; border-radius:999px; padding:0 6px; font-size:11px; line-height:17px; }
+.tb-btn .n.red { background:#C2372A; }
+.tb-seg { display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+.tb-seg button { height:28px; border:0; background:#fff; color:var(--text2); font:inherit; font-size:12px; font-weight:600; padding:0 10px; cursor:pointer; }
+.tb-seg button.on { background:var(--lkn-teal); color:#fff; }
+@media (max-width:1280px){ .tb-btn .lbl { display:none; } }
+/* Panell de filtres */
+.fpanel { display:none; position:absolute; top:calc(100% + 4px); left:16px; z-index:300; background:#fff; border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 30px rgba(35,44,43,.16); padding:14px; width:min(560px, calc(100vw - 32px)); }
+.fpanel.open { display:block; }
+.fpanel h3 { font-size:13px; margin:0 0 10px; color:var(--text); }
+.fp-grid { display:flex; flex-wrap:wrap; gap:6px; }
+.fp-grid .ms-wrap .ms-btn, .fp-grid select.fi { height:32px; }
+.fp-save { display:flex; gap:6px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+.fp-save input { flex:1; height:32px; border:1px solid var(--border); border-radius:6px; padding:0 10px; font:inherit; font-size:12.5px; background:#fff; color:var(--text); }
+.fp-save button, .fp-foot button { height:32px; border-radius:6px; border:1px solid var(--lkn-teal); background:var(--lkn-teal); color:#fff; font:inherit; font-size:12.5px; font-weight:600; padding:0 12px; cursor:pointer; }
+.fp-foot { display:flex; justify-content:space-between; margin-top:10px; }
+.fp-foot button.ghost { background:#fff; color:var(--text2); border-color:var(--border); }
+/* Densitat compacta */
+body.dense .card-meta, body.dense .card-notes { display:none !important; }
+body.dense .card { padding:7px 10px 8px; }
+body.dense .col-cards { gap:4px; }
+/* Inicials del responsable */
+.card-resp { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:20px; padding:0 5px; border-radius:999px; background:var(--rc); color:#fff; font-size:10px; font-weight:700; letter-spacing:.02em; }
+/* Menú d'accions ràpides */
+.btn-qa { font-weight:800 !important; letter-spacing:.05em; }
+.qa-menu { position:fixed; z-index:2000; width:300px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; background:var(--bg-card,#fff); color:var(--text); border:1px solid var(--border); border-radius:10px; box-shadow:0 12px 34px rgba(35,44,43,.22); padding:6px 0; font-size:12.5px; }
+.qa-title { padding:6px 12px 8px; font-weight:700; border-bottom:1px solid var(--border); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.qa-sec { padding:8px 12px; border-bottom:1px solid var(--border); }
+.qa-sec:last-child { border-bottom:0; }
+.qa-h { font-size:11.5px; color:var(--text3); margin-bottom:6px; }
+.qa-row { display:flex; gap:5px; }
+.qa-wrap { flex-wrap:wrap; }
+.qa-row button { height:30px; border:1px solid var(--border); background:var(--bg-card,#fff); color:var(--text); border-radius:6px; font:inherit; font-size:12px; padding:0 9px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.qa-row button:hover { border-color:var(--border2); background:var(--bg); }
+.qa-row button i { width:8px; height:8px; border-radius:2px; background:var(--c); }
+.qa-row button.qa-pri { background:var(--lkn-teal); border-color:var(--lkn-teal); color:#fff; }
+.qa-note { flex:1; min-width:0; height:30px; border:1px solid var(--border); border-radius:6px; padding:0 8px; font:inherit; font-size:12px; background:var(--bg-card,#fff); color:var(--text); }
+@media (max-width:640px){
+  .qa-menu { left:0 !important; right:0; bottom:0; top:auto !important; width:100%; max-width:none; border-radius:14px 14px 0 0; max-height:80vh; padding-bottom:max(10px, env(safe-area-inset-bottom)); }
+  .qa-row button { height:36px; font-size:13px; }
+  .qa-note { height:36px; }
+}
+/* Botó + flotant (mòbil) */
+#fab-add { display:none; }
+@media (max-width:640px){
+  .t-lkn #fab-add { display:flex; position:fixed; right:16px; bottom:calc(18px + env(safe-area-inset-bottom)); z-index:900; width:56px; height:56px; border-radius:50%; border:0; background:var(--lkn-teal); color:#fff; font-size:30px; line-height:1; align-items:center; justify-content:center; box-shadow:0 6px 16px rgba(0,94,85,.35); cursor:pointer; }
+  .t-lkn .card .btn-icon { min-width:32px; min-height:30px; }
+}
+/* Pantalla «Avui» */
+#today-overlay { display:none; position:fixed; inset:0; z-index:1000; background:var(--bg); flex-direction:column; }
+#today-overlay.open { display:flex; }
+.td-head { display:flex; align-items:center; gap:12px; padding:0 16px; min-height:54px; background:var(--bg-card,#fff); border-bottom:1px solid var(--border); flex-shrink:0; }
+.td-head h2 { font-size:18px; margin:0; color:var(--text); }
+.td-head .td-date { color:var(--text3); font-size:13px; }
+.td-head select { height:30px; border:1px solid var(--border); border-radius:6px; background:var(--bg-card,#fff); color:var(--text); font:inherit; font-size:12.5px; padding:0 8px; }
+.td-head .td-close { margin-left:auto; }
+#td-body { flex:1; overflow:auto; padding:16px; }
+.td-wrap { max-width:880px; margin:0 auto; }
+.td-sum { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+.td-kpi { background:var(--bg-card,#fff); border:1px solid var(--border); border-radius:8px; padding:8px 12px; min-width:120px; }
+.td-kpi b { display:block; font-family:var(--num, inherit); font-size:22px; line-height:1.1; color:var(--text); }
+.td-kpi span { font-size:12px; color:var(--text3); }
+.td-kpi.red b { color:#C2372A; }
+.td-sec h3 { font-size:14px; margin:22px 0 8px; color:var(--text); display:flex; gap:8px; align-items:baseline; }
+.td-sec h3 small { color:var(--text3); font-weight:400; font-size:12px; }
+.td-row { display:flex; align-items:center; gap:12px; background:var(--bg-card,#fff); border:1px solid var(--border); border-left:4px solid var(--c); border-radius:7px; padding:9px 10px 9px 12px; margin-bottom:6px; cursor:pointer; }
+.td-row:hover { border-color:var(--border2); border-left-color:var(--c); }
+.td-main { flex:1; min-width:0; }
+.td-code { font-family:var(--num, inherit); font-size:11.5px; color:var(--text3); }
+.td-name { font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.td-sub { font-size:12px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.td-sub .late { color:#B2301F; font-weight:700; }
+.td-val { font-family:var(--num, inherit); font-weight:700; font-size:15px; color:var(--text); white-space:nowrap; }
+.td-acts { display:flex; gap:4px; }
+.td-acts button { height:30px; min-width:34px; border:1px solid var(--border); background:var(--bg-card,#fff); color:var(--text); border-radius:6px; font:inherit; font-size:12px; cursor:pointer; padding:0 7px; }
+.td-acts button:hover { background:var(--bg); }
+.td-empty { color:var(--text3); font-size:13px; padding:4px 2px; }
+.td-more { color:var(--text3); font-size:12px; padding:2px 4px 8px; }
+@media (max-width:640px){
+  .td-row { flex-wrap:wrap; gap:6px 10px; }
+  .td-main { flex-basis:calc(100% - 100px); }
+  .td-acts { width:100%; }
+  .td-acts button { flex:1; height:36px; }
+  .td-head h2 { font-size:16px; }
+  .td-head .td-date { display:none; }
+}
+/* Vista de taula */
+#board.tbl-mode { display:block !important; padding:0 !important; overflow:auto; }
+.tbl-bulk { position:sticky; top:0; left:0; z-index:6; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px; background:#E6F5F3; border-bottom:1px solid var(--lkn-teal); font-size:12.5px; color:var(--text); }
+.tbl-bulk select, .tbl-bulk button { height:30px; border:1px solid var(--border); border-radius:6px; background:#fff; font:inherit; font-size:12.5px; padding:0 8px; color:var(--text); }
+.tbl-bulk button.pri { background:var(--lkn-teal); border-color:var(--lkn-teal); color:#fff; font-weight:600; cursor:pointer; }
+.tbl-bulk button { cursor:pointer; }
+table.ct { width:100%; border-collapse:separate; border-spacing:0; font-size:12.5px; background:var(--bg-card,#fff); }
+table.ct th { position:sticky; top:0; z-index:5; background:var(--bg-card,#fff); text-align:left; font-weight:600; font-size:12px; color:var(--text2); padding:9px 10px; border-bottom:1px solid var(--border2); white-space:nowrap; cursor:pointer; user-select:none; }
+.tbl-bulk + table.ct th { top:47px; }
+table.ct th.num, table.ct td.num { text-align:right; }
+table.ct th .dir { color:var(--lkn-teal); margin-left:3px; }
+table.ct td { padding:7px 10px; border-bottom:1px solid var(--border); color:var(--text); vertical-align:middle; }
+table.ct tr:hover td { background:var(--bg); cursor:pointer; }
+table.ct tr.sel td { background:#EEF8F6; }
+table.ct td.code, table.ct td.num { font-family:var(--num, inherit); font-variant-numeric:tabular-nums; white-space:nowrap; }
+table.ct td.code { color:var(--text3); }
+table.ct td.desc { max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+table.ct td.client { max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text2); }
+table.ct td.late { color:#B2301F; font-weight:700; }
+table.ct .stg { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+table.ct .stg i { width:9px; height:9px; border-radius:2px; background:var(--c); }
+table.ct input[type=checkbox] { width:16px; height:16px; accent-color:var(--lkn-teal); cursor:pointer; }
+.tbl-more { display:block; margin:12px auto 20px; height:32px; padding:0 16px; border-radius:6px; border:1px solid var(--border); background:#fff; font:inherit; font-size:12.5px; cursor:pointer; color:var(--text2); }
+/* Client: avís de duplicat */
+#m-client-hint { font-size:12px; color:#8A6A14; margin-top:4px; display:none; }
+#m-client-hint button { border:0; background:none; color:var(--lkn-dark); font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; padding:0; }
+/* Fosc */
+.t-lkn.dark .tb-view, .t-lkn.dark .tb-btn, .t-lkn.dark .tb-seg button:not(.on), .t-lkn.dark .fpanel, .t-lkn.dark .fp-save input, .t-lkn.dark .fp-foot button.ghost, .t-lkn.dark .tbl-more, .t-lkn.dark .tbl-bulk select, .t-lkn.dark .tbl-bulk button:not(.pri) { background:var(--bg-col); color:var(--text); }
+.t-lkn.dark .tb-view.on, .t-lkn.dark .tb-btn.on { background:#0E3330; color:#7FD6CB; }
+.t-lkn.dark .tbl-bulk { background:#0E3330; }
+.t-lkn.dark table.ct tr.sel td { background:#123532; }
 </style>
 </head>
 <body>
@@ -875,7 +1007,7 @@ html.t-lkn.dark {
     <div id="modal-title">Oferta</div>
     <div id="modal-col-label"></div>
     <div class="mrow"><label>Nom del projecte</label><input id="m-nom" type="text"><div id="m-nom-hint" style="font-size:11px;color:var(--text3);margin-top:3px;display:none">Últim codi: <b id="m-last-code"></b> · Següent probable: <b id="m-next-code" style="color:var(--lkn-dark)"></b></div></div>
-    <div class="mrow"><label>Client</label><input id="m-client" type="text"></div>
+    <div class="mrow"><label>Client</label><input id="m-client" type="text" list="dl-clients" autocomplete="off"><datalist id="dl-clients"></datalist><div id="m-client-hint"></div></div>
     <div class="mgrid">
       <div class="mrow"><label>Estat (columna)</label><select id="m-col"></select></div>
       <div class="mrow"><label>Valor total (€)</label><input id="m-valor" type="number" step="100"></div>
@@ -946,6 +1078,15 @@ html.t-lkn.dark {
   </div>
 </div>
 
+<button id="fab-add" aria-label="Nova oferta" title="Nova oferta">+</button>
+<div id="today-overlay" role="dialog" aria-label="Avui">
+  <div class="td-head">
+    <h2>Avui</h2><span class="td-date" id="td-date"></span>
+    <select id="td-resp" aria-label="Responsable"></select>
+    <button class="tb-btn td-close" id="td-close">Tancar</button>
+  </div>
+  <div id="td-body"></div>
+</div>
 <div id="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-action">Desfer</button></div>
 <div id="hover-preview" role="tooltip"></div>
 
@@ -1244,14 +1385,14 @@ html.t-lkn.dark {
 // Dades 100% inventades, emmagatzematge separat (prefix "demo:") i sense
 // sincronització: no toca ni les dades reals del dispositiu ni el servidor.
 const DEMO = new URLSearchParams(location.search).has("demo");
-// ── TEMA LKN ── demo: sempre. Producció: ?tema=nou per activar, ?tema=antic per tornar (es recorda)
+// ── TEMA LKN ── per defecte. ?tema=antic per tornar a l'aspecte anterior, ?tema=nou per recuperar-lo (es recorda)
 const THEME_NEW = (() => {
   const q = new URLSearchParams(location.search).get("tema");
   try {
-    if(q === "nou") window.localStorage.setItem("lkn_tema", "nou");
-    if(q === "antic") window.localStorage.removeItem("lkn_tema");
-    return DEMO || window.localStorage.getItem("lkn_tema") === "nou";
-  } catch { return DEMO || q === "nou"; }
+    if(q === "antic") window.localStorage.setItem("lkn_tema", "antic");
+    if(q === "nou") window.localStorage.removeItem("lkn_tema");
+    return DEMO || window.localStorage.getItem("lkn_tema") !== "antic";
+  } catch { return q !== "antic"; }
 })();
 function applyDark(){
   if(!THEME_NEW) return;
@@ -5662,6 +5803,438 @@ el("an-close").addEventListener("click",()=>{
 ["an-f-any","an-f-resp","an-f-linia","an-f-zona","an-f-col"].forEach(id=>{
   el(id).addEventListener("change", renderAnalytics);
 });
+</script>
+
+<script>
+/* ══════════════ v5: vistes desades, accions ràpides, Avui, taula, clients ══════════════ */
+(function(){
+const $ = id => document.getElementById(id);
+const OPEN = ["pdte","inicial","ofertada","caliente","adjudicada"];
+const ls = { get(k,d){ try { const v = localStorage.getItem(k); return v===null ? d : v; } catch { return d; } },
+             set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+const todayD = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
+const dmy = d => `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+const proxDays = c => { const d = parseProxDate(c.prox); return d ? Math.round((d - todayD())/86400000) : null; };
+const me = () => { try { return getCurrentUser() || ""; } catch { return ""; } };
+const rcode = c => String(c.resp||"").toUpperCase().trim().split(/[^A-Z]/)[0] || "";
+const colOf = id => COLS.find(c=>c.id===id) || COLS[0];
+const stgName = id => colOf(id).label.replace(/ [✓✗]$/,"").replace(/ \/ NC$/,"");
+const splitNom = nom => { const m = String(nom||"").match(/^(\d{5,8})\s*[-·]?\s*(.+)$/); return m ? {code:m[1], desc:m[2]} : {code:"", desc:String(nom||"")}; };
+const clone = o => JSON.parse(JSON.stringify(o));
+const nowIso = () => new Date().toISOString();
+const RESP_COLORS = ["#00796D","#2F6FD6","#8A6A14","#C2372A","#6A4FB3","#2E7D4F","#B4572B"];
+const respColor = r => { let h = 0; for(const ch of r) h = (h*31 + ch.charCodeAt(0)) >>> 0; return RESP_COLORS[h % RESP_COLORS.length]; };
+const LOSS = () => Array.from(document.querySelectorAll("#m-motiu-perduda option")).map(o=>o.value).filter(Boolean);
+
+// ── Desfer ───────────────────────────────────────────────
+function snapshot(ids){ return ids.map(id => cards.find(c=>c.id===id)).filter(Boolean).map(clone); }
+function restore(snap){
+  const t = nowIso();
+  snap.forEach(o => { const i = cards.findIndex(c=>c.id===o.id); if(i>=0) cards[i] = {...o, updatedAt:t}; });
+  saveCards(); render(); refreshOverlays(); hideToast();
+}
+function commit(snap, msg){ saveCards(); render(); refreshOverlays(); showToast(msg, () => restore(snap)); }
+function refreshOverlays(){ if($("today-overlay").classList.contains("open")) renderToday(); }
+
+// Moure targeta: ara també es pot desfer
+const _mv = moveCard;
+moveCard = function(id, col, order){
+  const c = cards.find(x=>x.id===id);
+  const snap = c && c.col !== col ? snapshot([id]) : null;
+  const r = _mv(id, col, order);
+  if(snap){ refreshOverlays(); showToast(`Moguda a ${stgName(col)}`, () => restore(snap)); }
+  return r;
+};
+
+// ── Accions ràpides ──────────────────────────────────────
+function qaCall(id, note){
+  const c = cards.find(x=>x.id===id); if(!c) return;
+  const snap = snapshot([id]);
+  addFollowUp(c, "📞 Trucada" + (note ? ": " + note : ""));
+  commit(snap, "Trucada registrada");
+}
+function qaPostpone(id, days){
+  const c = cards.find(x=>x.id===id); if(!c) return;
+  const snap = snapshot([id]);
+  const cur = parseProxDate(c.prox), t = todayD();
+  const base = cur && cur > t ? new Date(cur) : t;
+  base.setDate(base.getDate() + days);
+  c.prox = dmy(base); c.updatedAt = nowIso();
+  commit(snap, `Pròxim contacte: ${c.prox}`);
+}
+function qaLost(id, motiu){
+  const c = cards.find(x=>x.id===id); if(!c) return;
+  const snap = snapshot([id]);
+  pushColHistory(c, "perduda");
+  c.col = "perduda"; c.motiuPerduda = motiu; c.updatedAt = nowIso();
+  commit(snap, `Perduda · ${motiu}`);
+}
+window.lknQuick = { call:qaCall, postpone:qaPostpone, lost:qaLost };
+
+let qaEl = null;
+function closeQA(){ if(qaEl){ qaEl.remove(); qaEl = null; } }
+function openQA(id, anchor){
+  closeQA();
+  const c = cards.find(x=>x.id===id); if(!c) return;
+  const m = document.createElement("div");
+  m.className = "qa-menu"; m.setAttribute("role","menu");
+  m.innerHTML = `
+    <div class="qa-title" title="${escHtml(c.nom)}">${escHtml(splitNom(c.nom).desc)}</div>
+    <div class="qa-sec"><div class="qa-h">Registrar una trucada</div>
+      <div class="qa-row"><input class="qa-note" placeholder="Nota (opcional)" aria-label="Nota de la trucada"><button class="qa-pri" data-a="call">📞 Registrar</button></div></div>
+    <div class="qa-sec"><div class="qa-h">Ajornar el pròxim contacte${c.prox?` (ara ${escHtml(fmtProx(c.prox))})`:""}</div>
+      <div class="qa-row qa-wrap"><button data-a="pp" data-d="1">Demà</button><button data-a="pp" data-d="3">+3 dies</button><button data-a="pp" data-d="7">+1 setmana</button><button data-a="pp" data-d="14">+2 setmanes</button></div></div>
+    <div class="qa-sec"><div class="qa-h">Moure a</div>
+      <div class="qa-row qa-wrap">${COLS.filter(k=>k.id!==c.col && k.id!=="perduda").map(k=>`<button data-a="mv" data-c="${k.id}" style="--c:${k.border}"><i></i>${escHtml(stgName(k.id))}</button>`).join("")}</div></div>
+    ${c.col!=="perduda" ? `<div class="qa-sec"><div class="qa-h">Marcar com a perduda pel motiu</div>
+      <div class="qa-row qa-wrap">${LOSS().map(r=>`<button data-a="lost" data-m="${escHtml(r)}">${escHtml(r)}</button>`).join("")}</div></div>` : ""}`;
+  document.body.appendChild(m); qaEl = m;
+  if(anchor && !matchMedia("(max-width:640px)").matches){
+    const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    let x = Math.min(r.left, innerWidth - w - 8), y = r.bottom + 4;
+    if(y + h > innerHeight - 8) y = Math.max(8, r.top - h - 4);
+    m.style.left = Math.max(8, x) + "px"; m.style.top = y + "px";
+  }
+  m.addEventListener("click", e => {
+    e.stopPropagation();
+    const b = e.target.closest("button[data-a]"); if(!b) return;
+    const a = b.dataset.a;
+    if(a === "call") qaCall(id, m.querySelector(".qa-note").value.trim());
+    if(a === "pp") qaPostpone(id, Number(b.dataset.d));
+    if(a === "mv") moveCard(id, b.dataset.c);
+    if(a === "lost") qaLost(id, b.dataset.m);
+    closeQA();
+  });
+  m.querySelector(".qa-note").addEventListener("keydown", e => { if(e.key === "Enter") m.querySelector('[data-a="call"]').click(); });
+  (m.querySelector("button[data-a='pp']") || m).focus?.();
+}
+document.addEventListener("click", e => { if(qaEl && !qaEl.contains(e.target)) closeQA(); });
+document.addEventListener("keydown", e => {
+  if(e.key !== "Escape") return;
+  if(qaEl){ closeQA(); return; }
+  if($("fpanel")?.classList.contains("open")){ $("fpanel").classList.remove("open"); return; }
+  if($("today-overlay").classList.contains("open")) closeToday();
+});
+
+// ── Targeta: inicials del responsable i botó ⋯ ──────────────
+const _bc = buildCard;
+buildCard = function(card, col){
+  const el = _bc(card, col);
+  const acts = el.querySelector(".card-actions");
+  if(acts){
+    const b = document.createElement("button");
+    b.className = "btn-icon btn-qa"; b.textContent = "⋯";
+    b.title = "Accions ràpides"; b.setAttribute("aria-label", "Accions ràpides");
+    b.addEventListener("click", e => { e.stopPropagation(); openQA(card.id, b); });
+    b.addEventListener("pointerdown", e => e.stopPropagation());
+    acts.prepend(b);
+  }
+  if(THEME_NEW){
+    const tags = el.querySelector(".card-tags");
+    if(tags){
+      tags.querySelectorAll(".tag").forEach(t => {
+        const tx = t.textContent.trim();
+        if((card.resp && tx === String(card.resp).trim()) || (card.zona && tx === String(card.zona).trim())) t.remove();
+      });
+      const r = rcode(card);
+      if(r){
+        const a = document.createElement("span");
+        a.className = "card-resp"; a.textContent = r; a.title = "Responsable: " + card.resp;
+        a.style.setProperty("--rc", respColor(r));
+        tags.prepend(a);
+      }
+    }
+  }
+  return el;
+};
+
+// ── Barra d'eines: vistes, panell de filtres, botons amb text ──
+const VIEWS_KEY = "lkn_views_v1";
+const getViews = () => { try { return JSON.parse(ls.get(VIEWS_KEY, "[]")) || []; } catch { return []; } };
+const setViews = v => ls.set(VIEWS_KEY, JSON.stringify(v));
+const TOGGLES = ["f-mine","f-vencut","f-stale","f-actives"];
+function currentFilterState(){
+  return {
+    q: $("f-search").value.trim(),
+    sel: Object.fromEntries(MS_CONFIGS.map(c => [c.id, msGetSelected(c.id)])),
+    sort: $("f-sort").value,
+    tg: TOGGLES.filter(id => $(id)?.classList.contains("active")),
+  };
+}
+function applyFilterState(v){
+  $("f-search").value = v.q || "";
+  $("f-sort").value = v.sort || "default";
+  MS_CONFIGS.forEach(c => {
+    const want = (v.sel && v.sel[c.id]) || [];
+    document.querySelectorAll(`#ms-list-${c.id} input[type=checkbox]`).forEach(cb => cb.checked = want.includes(cb.value));
+    msUpdateBtn(c.id);
+  });
+  TOGGLES.forEach(id => $(id)?.classList.toggle("active", (v.tg||[]).includes(id)));
+  ls.set("lkn_crm_actives_v1", (v.tg||[]).includes("f-actives") ? "1" : "0");
+  render();
+}
+const sameState = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function renderViews(){
+  const box = $("tb-saved"); if(!box) return;
+  const cur = currentFilterState();
+  box.innerHTML = getViews().map((v,i) => `<button class="tb-view${sameState(cur, v.state)?" on":""}" data-i="${i}" title="Vista desada">★ ${escHtml(v.name)}<span class="x" data-del="${i}" title="Esborrar la vista" aria-label="Esborrar la vista ${escHtml(v.name)}">×</span></button>`).join("");
+}
+function filterCount(){
+  const st = currentFilterState();
+  return Object.values(st.sel).reduce((n,a)=>n+(a.length?1:0),0) + (st.sort!=="default"?1:0);
+}
+
+function setupToolbar(){
+  if(!THEME_NEW) return;
+  const fb = $("filterbar");
+  // Panell de filtres
+  const panel = document.createElement("div");
+  panel.className = "fpanel"; panel.id = "fpanel";
+  panel.innerHTML = `<h3>Filtres</h3><div class="fp-grid" id="fp-grid"></div>
+    <div class="fp-save"><input id="fp-name" placeholder="Nom de la vista, p. ex. Calentes de MLL" aria-label="Nom de la vista"><button id="fp-savebtn">Desar com a vista</button></div>
+    <div class="fp-foot"><button class="ghost" id="fp-clear">Treure els filtres</button><button id="fp-close">Fet</button></div>`;
+  fb.appendChild(panel);
+  const grid = panel.querySelector("#fp-grid");
+  ["ms-any","ms-mes","ms-resp","ms-linia","ms-zona","ms-obra","f-sort"].forEach(id => { const e = $(id); if(e) grid.appendChild(e); });
+  // Vistes
+  const views = document.createElement("div");
+  views.className = "tb-views";
+  views.innerHTML = `<button class="tb-view" id="v-all">Totes</button>`;
+  [["f-mine","Meves"],["f-vencut","Vençuts"],["f-stale","Parades"],["f-actives","Només obertes"]].forEach(([id, t]) => { const e = $(id); if(e){ e.className = "fi tb-view"; e.style.fontWeight=""; e.textContent = t; views.appendChild(e); } });
+  const saved = document.createElement("span"); saved.id = "tb-saved"; saved.style.display = "contents";
+  views.appendChild(saved);
+  // Botó Filtres
+  const fbtn = document.createElement("button");
+  fbtn.className = "tb-btn"; fbtn.id = "btn-filters"; fbtn.innerHTML = `⚲ Filtres <span class="n" id="fcount" style="display:none"></span>`;
+  // Dreta: Avui, tauler/taula, eines
+  const right = document.createElement("div");
+  right.className = "tb-right";
+  right.innerHTML = `<button class="tb-btn" id="btn-today" title="Contactes d'avui, vençuts i ofertes parades">☀ Avui <span class="n red" id="today-n" style="display:none"></span></button>
+    <div class="tb-seg" role="group" aria-label="Vista"><button id="vm-board">Tauler</button><button id="vm-table">Taula</button></div>`;
+  const tools = [["btn-calendar","🗓","Calendari"],["btn-summary","📅","Resum"],["btn-analytics","📊","Anàlisi"],["btn-export","⬇","CSV"],["f-dense","▤","Compacte"],["f-dark","🌙",""],["btn-cfg","⚙",""]];
+  const dense = document.createElement("button"); dense.id = "f-dense"; dense.title = "Targetes compactes (amaga detalls)"; fb.appendChild(dense);
+  tools.forEach(([id, ic, lbl]) => {
+    const e = $(id); if(!e) return;
+    e.className = "tb-btn"; e.removeAttribute("style");
+    if(id !== "f-dark") e.innerHTML = `<span aria-hidden="true">${ic}</span>${lbl?`<span class="lbl">${lbl}</span>`:""}`;
+    if(lbl && !e.title) e.title = lbl;
+    right.appendChild(e);
+  });
+  const search = $("f-search");
+  search.style.width = "190px"; search.placeholder = "🔍 Cercar…";
+  const clr = $("btn-clear");
+  fb.innerHTML = "";
+  fb.append(search, fbtn, views, right, panel);
+  if(clr){ clr.style.display = "none"; panel.appendChild(clr); }
+
+  fbtn.addEventListener("click", e => { e.stopPropagation(); panel.classList.toggle("open"); });
+  document.addEventListener("click", e => { if(panel.classList.contains("open") && !panel.contains(e.target) && !fbtn.contains(e.target) && !e.target.closest(".ms-panel")) panel.classList.remove("open"); });
+  $("fp-close").onclick = () => panel.classList.remove("open");
+  $("fp-clear").onclick = () => { const st = currentFilterState(); applyFilterState({q:st.q, sel:{}, sort:"default", tg:st.tg}); };
+  const saveView = () => {
+    const name = $("fp-name").value.trim(); if(!name){ $("fp-name").focus(); return; }
+    const v = getViews().filter(x => x.name !== name); v.push({name, state: currentFilterState()}); setViews(v);
+    $("fp-name").value = ""; panel.classList.remove("open"); renderViews(); showToast(`Vista «${name}» desada`, null);
+  };
+  $("fp-savebtn").onclick = saveView;
+  $("fp-name").addEventListener("keydown", e => { if(e.key === "Enter") saveView(); });
+  $("v-all").onclick = () => applyFilterState({q:"", sel:{}, sort:"default", tg:[]});
+  saved.addEventListener("click", e => {
+    const del = e.target.closest("[data-del]");
+    if(del){ e.stopPropagation(); const v = getViews(); const [rm] = v.splice(Number(del.dataset.del),1); setViews(v); renderViews(); showToast(`Vista «${rm.name}» esborrada`, () => { const w = getViews(); w.push(rm); setViews(w); renderViews(); hideToast(); }); return; }
+    const b = e.target.closest("[data-i]"); if(b) applyFilterState(getViews()[Number(b.dataset.i)].state);
+  });
+  $("btn-today").onclick = openToday;
+  $("vm-board").onclick = () => setViewMode("board");
+  $("vm-table").onclick = () => setViewMode("table");
+  dense.onclick = () => { const on = !document.body.classList.contains("dense"); document.body.classList.toggle("dense", on); ls.set("lkn_dense", on?"1":"0"); dense.classList.toggle("on", on); };
+  if(ls.get("lkn_dense","0") === "1"){ document.body.classList.add("dense"); dense.classList.add("on"); }
+  $("fab-add").onclick = () => openModal(null, isMob() ? (mobCol === "guanyada" || mobCol === "perduda" ? "pdte" : mobCol) : "pdte");
+}
+
+const _ucb = updateClearBtn;
+updateClearBtn = function(){
+  _ucb();
+  if(!THEME_NEW || !$("fcount")) return;
+  const n = filterCount();
+  $("fcount").textContent = n; $("fcount").style.display = n ? "" : "none";
+  $("btn-filters").classList.toggle("on", n > 0);
+  const st = currentFilterState();
+  $("v-all")?.classList.toggle("on", !st.q && !n && !st.tg.length);
+  if($("btn-clear")) $("btn-clear").style.display = "none";
+  renderViews();
+  const mine = cards.filter(c => OPEN.includes(c.col) && rcode(c) === me());
+  const todo = mine.filter(c => { const d = proxDays(c); return d !== null && d <= 0; }).length;
+  $("today-n").textContent = todo; $("today-n").style.display = todo ? "" : "none";
+};
+
+// ── Vista de taula ─────────────────────────────────────
+let viewMode = ls.get("lkn_view_mode", "board");
+let tSort = {k:"prox", dir:1}, tSel = new Set(), tLimit = 200;
+function setViewMode(m){ viewMode = m; ls.set("lkn_view_mode", m); tSel.clear(); render(); }
+const STG_IDX = Object.fromEntries(COLS.map((c,i)=>[c.id,i]));
+const SORTS = {
+  code: c => splitNom(c.nom).code, desc: c => normStr(splitNom(c.nom).desc), client: c => normStr(c.client),
+  col: c => STG_IDX[c.col] ?? 99, resp: c => rcode(c), valor: c => Number(c.valor)||0,
+  prox: c => { const d = parseProxDate(c.prox); return d ? d.getTime() : 9e15; }, upd: c => c.updatedAt || "",
+};
+function renderTable(){
+  const board = $("board");
+  board.classList.add("tbl-mode"); board.classList.remove("mob");
+  const rows = filteredCards().slice();
+  const f = SORTS[tSort.k];
+  rows.sort((a,b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * tSort.dir; });
+  tSel = new Set([...tSel].filter(id => rows.some(r=>r.id===id)));
+  const th = (k, t, cls="") => `<th data-k="${k}" class="${cls}">${t}${tSort.k===k?`<span class="dir">${tSort.dir>0?"▲":"▼"}</span>`:""}</th>`;
+  const resps = [...new Set([...VALID_USERS, ...cards.map(c=>c.resp).filter(Boolean)])].sort();
+  const bulk = tSel.size ? `<div class="tbl-bulk"><b>${tSel.size} seleccionades</b>
+      <span>Responsable</span><select id="tb-resp"><option value="">—</option>${resps.map(r=>`<option>${escHtml(r)}</option>`).join("")}</select>
+      <span>Fase</span><select id="tb-col"><option value="">—</option>${COLS.map(c=>`<option value="${c.id}">${escHtml(stgName(c.id))}</option>`).join("")}</select>
+      <button class="pri" id="tb-apply">Aplicar canvis</button><button id="tb-none">Treure la selecció</button></div>` : "";
+  const shown = rows.slice(0, tLimit);
+  const allOn = shown.length && shown.every(r => tSel.has(r.id));
+  board.innerHTML = bulk + `<table class="ct"><thead><tr>
+      <th style="width:34px"><input type="checkbox" id="t-all" aria-label="Seleccionar totes"${allOn?" checked":""}></th>
+      ${th("code","Codi")}${th("desc","Projecte")}${th("client","Client")}${th("col","Fase")}${th("resp","Resp.")}${th("valor","Import","num")}${th("prox","Pròxim contacte")}${th("upd","Modificada")}
+    </tr></thead><tbody>${shown.map(c => {
+      const n = splitNom(c.nom), k = colOf(c.col), d = proxDays(c), late = d !== null && d < 0 && OPEN.includes(c.col);
+      return `<tr data-id="${c.id}" class="${tSel.has(c.id)?"sel":""}">
+        <td><input type="checkbox" data-sel="${c.id}" aria-label="Seleccionar"${tSel.has(c.id)?" checked":""}></td>
+        <td class="code">${escHtml(n.code)}</td><td class="desc" title="${escHtml(c.nom)}">${escHtml(n.desc)}</td>
+        <td class="client">${escHtml(c.client||"")}</td>
+        <td><span class="stg" style="--c:${k.border}"><i></i>${escHtml(stgName(c.col))}</span></td>
+        <td>${escHtml(c.resp||"")}</td><td class="num">${c.valor?fmt(c.valor):""}</td>
+        <td class="${late?"late":""}">${escHtml(fmtProx(c.prox)||"")}${late?` · fa ${-d} d`:""}</td>
+        <td class="code">${c.updatedAt?escHtml(fmtRelDate(c.updatedAt)):""}</td></tr>`;
+    }).join("")}</tbody></table>
+    ${rows.length > tLimit ? `<button class="tbl-more" id="t-more">Mostrar-ne ${Math.min(200, rows.length-tLimit)} més (${rows.length-tLimit} amagades)</button>` : ""}
+    ${!rows.length ? `<div class="td-empty" style="padding:24px 16px">Cap oferta amb aquests filtres.</div>` : ""}`;
+  board.querySelectorAll("th[data-k]").forEach(h => h.onclick = () => { const k = h.dataset.k; tSort = {k, dir: tSort.k===k ? -tSort.dir : (k==="valor"||k==="upd" ? -1 : 1)}; renderTable(); });
+  $("t-all").onchange = e => { shown.forEach(r => e.target.checked ? tSel.add(r.id) : tSel.delete(r.id)); renderTable(); };
+  board.querySelector("tbody").addEventListener("click", e => {
+    const cb = e.target.closest("[data-sel]");
+    if(cb){ cb.checked ? tSel.add(cb.dataset.sel) : tSel.delete(cb.dataset.sel); renderTable(); return; }
+    const tr = e.target.closest("tr[data-id]"); if(!tr) return;
+    const c = cards.find(x=>x.id===tr.dataset.id); if(c) openModal(c, c.col);
+  });
+  if($("t-more")) $("t-more").onclick = () => { tLimit += 200; renderTable(); };
+  if(tSel.size){
+    $("tb-none").onclick = () => { tSel.clear(); renderTable(); };
+    $("tb-apply").onclick = () => {
+      const resp = $("tb-resp").value, col = $("tb-col").value;
+      if(!resp && !col){ showToast("Tria un responsable o una fase", null); return; }
+      const ids = [...tSel], snap = snapshot(ids), t = nowIso();
+      ids.forEach(id => { const c = cards.find(x=>x.id===id); if(!c) return;
+        if(resp) c.resp = resp;
+        if(col && c.col !== col){ pushColHistory(c, col); c.col = col; }
+        c.updatedAt = t; });
+      tSel.clear();
+      commit(snap, `${ids.length} ofertes actualitzades`);
+    };
+  }
+}
+const _rd = render;
+render = function(){
+  _rd();
+  const board = $("board");
+  if(viewMode === "table"){ renderTable(); }
+  else board.classList.remove("tbl-mode");
+  $("vm-board")?.classList.toggle("on", viewMode !== "table");
+  $("vm-table")?.classList.toggle("on", viewMode === "table");
+};
+
+// ── Pantalla «Avui» ─────────────────────────────────────
+const DOW = ["diumenge","dilluns","dimarts","dimecres","dijous","divendres","dissabte"];
+function openToday(){
+  const sel = $("td-resp");
+  const codes = [...new Set(cards.filter(c=>OPEN.includes(c.col)).map(rcode).filter(Boolean))].sort();
+  const cur = sel.value || me() || "*";
+  sel.innerHTML = `<option value="*">Tot l'equip</option>` + codes.map(r=>`<option value="${r}">${r}${r===me()?" (jo)":""}</option>`).join("");
+  sel.value = codes.includes(cur) || cur === "*" ? cur : "*";
+  const t = new Date(); $("td-date").textContent = `${DOW[t.getDay()]} ${t.getDate()}/${t.getMonth()+1}`;
+  $("today-overlay").classList.add("open");
+  renderToday();
+}
+function closeToday(){ $("today-overlay").classList.remove("open"); }
+function renderToday(){
+  const who = $("td-resp").value;
+  const mine = cards.filter(c => who === "*" || rcode(c) === who);
+  const open = mine.filter(c => OPEN.includes(c.col));
+  const by = (a,b) => proxDays(a) - proxDays(b);
+  const overdue = open.filter(c => { const d = proxDays(c); return d !== null && d < 0; }).sort(by);
+  const today = open.filter(c => proxDays(c) === 0);
+  const week = open.filter(c => { const d = proxDays(c); return d !== null && d > 0 && d <= 7; }).sort(by);
+  const stale = open.filter(c => isStale(c) && !(proxDays(c) !== null && proxDays(c) >= 0)).sort((a,b)=>(Number(b.valor)||0)-(Number(a.valor)||0));
+  const since = Date.now() - 7*86400000;
+  const hot = mine.filter(c => ["caliente","adjudicada"].includes(c.col) && (c.colHistory||[]).some(h => h.col === c.col && new Date(h.date).getTime() >= since));
+  const row = (c, info) => {
+    const n = splitNom(c.nom), k = colOf(c.col);
+    return `<div class="td-row" data-id="${c.id}" style="--c:${k.border}">
+      <div class="td-main"><div class="td-code">${escHtml(n.code)}${n.code?" · ":""}${escHtml(stgName(c.col))}${who==="*"&&c.resp?" · "+escHtml(c.resp):""}</div>
+        <div class="td-name">${escHtml(n.desc)}</div>
+        <div class="td-sub">${escHtml(c.client||"—")}${info?" · "+info:""}</div></div>
+      ${c.valor?`<div class="td-val">${fmt(c.valor)}</div>`:""}
+      <div class="td-acts"><button data-a="call" title="Registrar una trucada">📞</button><button data-a="pp" data-d="3" title="Ajornar 3 dies">+3 d</button><button data-a="pp" data-d="7" title="Ajornar una setmana">+1 setm.</button><button data-a="more" title="Més accions" aria-label="Més accions">⋯</button></div>
+    </div>`;
+  };
+  const MAX = 25;
+  const sec = (title, hint, list, info) => `<div class="td-sec"><h3>${title} <small>${list.length ? list.length + (hint?" · "+hint:"") : ""}</small></h3>
+    ${list.length ? list.slice(0,MAX).map(c=>row(c, info(c))).join("") + (list.length>MAX?`<div class="td-more">… i ${list.length-MAX} més. Fes servir el filtre «Vençuts» al tauler.</div>`:"") : `<div class="td-empty">Res pendent.</div>`}</div>`;
+  const val = l => fmt(l.reduce((s,c)=>s+(Number(c.valor)||0),0)) || "0 €";
+  $("td-body").innerHTML = `<div class="td-wrap">
+    <div class="td-sum">
+      <div class="td-kpi${overdue.length?" red":""}"><b>${overdue.length}</b><span>vençuts</span></div>
+      <div class="td-kpi"><b>${today.length}</b><span>per fer avui</span></div>
+      <div class="td-kpi"><b>${week.length}</b><span>propers 7 dies</span></div>
+      <div class="td-kpi"><b>${val(open)}</b><span>pipeline obert</span></div>
+    </div>
+    ${sec("Contactes vençuts", "del més antic al més recent", overdue, c => `<span class="late">fa ${-proxDays(c)} ${-proxDays(c)===1?"dia":"dies"}</span>`)}
+    ${sec("Per fer avui", "", today, () => "")}
+    ${sec("Propers 7 dies", "", week, c => escHtml(fmtProx(c.prox)))}
+    ${sec("Ofertes parades", "més de 15 dies sense canvis, sense contacte previst", stale, c => `${daysSinceUpdate(c)} dies sense canvis`)}
+    ${sec("Han passat a Caliente o Adjudicada", "últims 7 dies", hot, () => "")}
+  </div>`;
+}
+$("td-close").onclick = closeToday;
+$("td-resp").onchange = renderToday;
+$("td-body").addEventListener("click", e => {
+  const r = e.target.closest(".td-row"); if(!r) return;
+  const id = r.dataset.id, b = e.target.closest("button[data-a]");
+  if(!b){ const c = cards.find(x=>x.id===id); if(c) openModal(c, c.col); return; }
+  e.stopPropagation();
+  if(b.dataset.a === "call") qaCall(id, "");
+  if(b.dataset.a === "pp") qaPostpone(id, Number(b.dataset.d));
+  if(b.dataset.a === "more") openQA(id, b);
+});
+
+// ── Client: llista i avís de noms repetits ───────────────────
+const ckey = s => normStr(s).replace(/[^a-z0-9]/g,"").replace(/(slu|sl|sa|scp|sccl)$/,"");
+function clientList(){
+  const cnt = new Map();
+  cards.forEach(c => { const n = String(c.client||"").trim(); if(n) cnt.set(n, (cnt.get(n)||0)+1); });
+  return [...cnt.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]);
+}
+$("m-client").addEventListener("focus", () => {
+  $("dl-clients").innerHTML = clientList().slice(0, 600).map(n => `<option value="${escHtml(n)}">`).join("");
+});
+$("m-client").addEventListener("input", () => {
+  const v = $("m-client").value.trim(), hint = $("m-client-hint");
+  if(v.length < 3){ hint.style.display = "none"; return; }
+  const k = ckey(v), list = clientList();
+  const same = list.find(n => n !== v && ckey(n) === k);
+  if(same && !list.includes(v)){
+    hint.innerHTML = `Ja existeix com «${escHtml(same)}». <button type="button">Fes servir aquest nom</button>`;
+    hint.style.display = "block";
+    hint.querySelector("button").onclick = () => { $("m-client").value = same; hint.style.display = "none"; };
+  } else hint.style.display = "none";
+});
+const _om = openModal;
+openModal = function(card, colId){ $("m-client-hint").style.display = "none"; return _om(card, colId); };
+
+// ── Inici ──
+setupToolbar();
+render();
+})();
 </script>
 </body>
 </html>

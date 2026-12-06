@@ -2,7 +2,7 @@
 // - HTML i fitxers propis: primer xarxa, si no hi ha connexió, la còpia en cache.
 // - Llibreries de cdnjs (Chart.js, SheetJS, ExcelJS): primer cache.
 // - Mai es guarda a cache la API del Worker (/crm-pipeline).
-const CACHE = "lkn-crm-v4";
+const CACHE = "lkn-crm-v5";
 
 self.addEventListener("install", () => self.skipWaiting());
 
