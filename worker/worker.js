@@ -28,6 +28,17 @@
  *   CRM_AUTH_TOKEN   (secret, opcional) token antic compartit; funciona mentre ALLOW_LEGACY != "0"
  *   ALLOW_LEGACY     "1" per defecte. Posa "0" quan tothom tingui el seu token.
  *   ALLOWED_ORIGINS  per defecte "https://ffontsere.github.io"
+ *
+ * Resum diari per correu (dilluns a divendres, 7:30 hora de Madrid):
+ *   DIGEST_RECIPIENTS  JSON {"MLL":"correu1","JFT":"correu2","FF":"correu3"}
+ *   DIGEST_FROM        remitent (ha de ser d'un domini verificat a Cloudflare Email Service o a Brevo)
+ *   DIGEST_FROM_NAME   opcional, per defecte "Pipeline LKN"
+ *   DIGEST_MANAGER     qui rep, a més, el resum de l'equip (per defecte FF)
+ *   DIGEST_ENABLED     "0" per aturar els enviaments
+ *   APP_URL            adreça de l'aplicació (per defecte https://ffontsere.github.io/lkn-crm/)
+ *   Enviament: binding "EMAIL" (Cloudflare Email Service) o secret BREVO_API_KEY.
+ *   Activadors Cron: "0 2 * * *" (còpia), "30 5 * * 1-5" i "30 6 * * 1-5" (resum).
+ *   Proves: POST /crm-pipeline/digest/send  ·  GET /crm-pipeline/digest/preview?format=html
  *   MAX_BACKUPS      per defecte 30
  * Binding KV: LKN_DATA (el mateix que ja tenies). Secret CRM_AUTH_TOKEN: el mateix.
  */
@@ -149,6 +160,185 @@ async function pruneBackups(kv, env) {
   for (const b of all.slice(max)) await kv.delete(b.key);
 }
 
+// ── RESUM DIARI PER CORREU ───────────────────────────────────────────────
+// Cada dia feiner a les 7:30 (hora de Madrid) cada responsable rep un correu amb:
+// contactes vençuts, d'avui i de la setmana, ofertes parades i moviments recents.
+// El responsable de l'equip (DIGEST_MANAGER, per defecte FF) hi afegeix un resum per persona.
+const TZ = "Europe/Madrid";
+const DIGEST_HOUR = 7;
+const DIGEST_CRONS = new Set(["30 5 * * 1-5", "30 6 * * 1-5"]); // 5:30 i 6:30 UTC: només una és les 7:30 locals
+const DIGEST_LAST_KEY = "crm-digest-last";
+const STALE_DAYS = 15;
+const OPEN_COLS = ["pdte", "inicial", "ofertada", "caliente", "adjudicada"];
+const STAGE_NAMES = { pdte: "Pdt. ofertar", inicial: "Inicial", ofertada: "Oferta enviada", caliente: "Caliente", adjudicada: "Adjudicada", guanyada: "Guanyada", perduda: "Perduda" };
+const PROB_DEFAULT = { pdte: 5, inicial: 10, ofertada: 25, caliente: 60, adjudicada: 90 };
+const DOW = ["diumenge", "dilluns", "dimarts", "dimecres", "dijous", "divendres", "dissabte"];
+
+function madridParts(date) {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false });
+  const p = Object.fromEntries(f.formatToParts(date).map(x => [x.type, x.value]));
+  return { ymd: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24 };
+}
+const dayNum = ymd => { const [y, m, d] = ymd.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
+function parseProxN(s) {
+  if (!s) return null;
+  s = String(s).replace(/\s+\d{2}:\d{2}:\d{2}$/, "").trim();
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return Math.round(Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000);
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000);
+  return null;
+}
+const respCode = c => String(c.resp || "").toUpperCase().trim().split(/[^A-Z]/)[0] || "";
+const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const eur = v => String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " €";
+const clip = (t, n) => { t = String(t || "").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+
+function buildDigest(cards, user, o) {
+  const { todayN, nowMs, probs, appUrl, isManager } = o;
+  const all = cards.filter(c => c && respCode(c) === user);
+  const open = all.filter(c => OPEN_COLS.includes(c.col));
+  const proxN = c => parseProxN(c.prox);
+  const byProx = (a, b) => proxN(a) - proxN(b);
+  const overdue = open.filter(c => proxN(c) !== null && proxN(c) < todayN).sort(byProx);
+  const today = open.filter(c => proxN(c) === todayN);
+  const week = open.filter(c => proxN(c) > todayN && proxN(c) <= todayN + 7).sort(byProx);
+  const ageDays = c => c.updatedAt ? (nowMs - new Date(c.updatedAt).getTime()) / 86400000 : 0;
+  const stalled = open.filter(c => ["ofertada", "caliente", "adjudicada"].includes(c.col) && ageDays(c) > STALE_DAYS && !(proxN(c) !== null && proxN(c) >= todayN))
+    .sort((a, b) => (Number(b.valor) || 0) - (Number(a.valor) || 0));
+  const since = nowMs - 3 * 86400000;
+  const moved = [];
+  all.forEach(c => (Array.isArray(c.colHistory) ? c.colHistory : []).forEach(h => {
+    if (h && h.date && new Date(h.date).getTime() >= since && ["caliente", "adjudicada", "guanyada", "perduda"].includes(h.col) && c.col === h.col) moved.push({ c, h });
+  }));
+  moved.sort((a, b) => String(b.h.date).localeCompare(String(a.h.date)));
+  const weighted = list => list.reduce((t, c) => t + (Number(c.valor) || 0) * (probs[c.col] || 0) / 100, 0);
+  const pipeline = open.reduce((t, c) => t + (Number(c.valor) || 0), 0);
+
+  let team = null;
+  if (isManager) {
+    const codes = [...new Set(cards.filter(c => c && OPEN_COLS.includes(c.col)).map(respCode).filter(Boolean))];
+    team = codes.map(r => {
+      const mine = cards.filter(c => c && respCode(c) === r && OPEN_COLS.includes(c.col));
+      return {
+        r, n: mine.length,
+        overdue: mine.filter(c => proxN(c) !== null && proxN(c) < todayN).length,
+        today: mine.filter(c => proxN(c) === todayN).length,
+        pipe: mine.reduce((t, c) => t + (Number(c.valor) || 0), 0), fc: weighted(mine),
+      };
+    }).sort((a, b) => b.pipe - a.pipe);
+  }
+
+  const empty = !overdue.length && !today.length && !week.length && !stalled.length && !moved.length && !(team && team.some(t => t.overdue || t.today));
+  const link = c => `${appUrl}#id-${encodeURIComponent(c.id)}`;
+  const dt = new Date(todayN * 86400000);
+  const dateTxt = `${DOW[dt.getUTCDay()]} ${dt.getUTCDate()}/${dt.getUTCMonth() + 1}`;
+  const subject = `Pipeline LKN · ${dateTxt}: ${today.length} per avui, ${overdue.length} vençuts`;
+
+  const MAX = 10;
+  const rowHtml = (c, extra) => `<tr><td style="padding:8px 0;border-bottom:1px solid #eef0f2">
+    <a href="${esc(link(c))}" style="color:#1d6458;text-decoration:none;font-weight:600;font-size:14px">${esc(clip(c.nom, 78))}</a><br>
+    <span style="color:#6b7280;font-size:12px">${esc(c.client || "—")}${c.valor ? " · " + eur(c.valor) : ""} · ${esc(STAGE_NAMES[c.col] || c.col)}${extra ? " · " + extra : ""}</span></td></tr>`;
+  const section = (icon, title, color, items, fmt) => !items.length ? "" : `
+    <tr><td style="padding:18px 0 4px"><span style="font-size:13px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${color}">${icon} ${esc(title)} <span style="font-weight:400;color:#9ca3af">(${items.length})</span></span></td></tr>
+    <tr><td><table width="100%" cellpadding="0" cellspacing="0" role="presentation">${items.slice(0, MAX).map(fmt).join("")}</table>
+    ${items.length > MAX ? `<div style="padding:6px 0;color:#9ca3af;font-size:12px">… i ${items.length - MAX} més a l'aplicació</div>` : ""}</td></tr>`;
+
+  const sections =
+    section("⏰", "Contactes vençuts", "#c62828", overdue, c => rowHtml(c, `<b style="color:#c62828">fa ${todayN - proxN(c)} d</b>`)) +
+    section("📞", "Per fer avui", "#1d6458", today, c => rowHtml(c, "")) +
+    section("🗓", "Propers 7 dies", "#1565c0", week, c => rowHtml(c, esc(c.prox))) +
+    section("🐢", "Ofertes parades (+15 dies sense moviment)", "#b45309", stalled, c => rowHtml(c, `${Math.round(ageDays(c))} d sense canvis`)) +
+    section("🔥", "Moviments dels últims 3 dies", "#6a1b9a", moved, ({ c, h }) => rowHtml(c, `→ ${esc(STAGE_NAMES[h.col])}${h.user ? " (" + esc(h.user) + ")" : ""}`));
+
+  const teamHtml = !team || !team.length ? "" : `
+    <tr><td style="padding:22px 0 6px"><span style="font-size:13px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#374151">👥 Resum de l'equip</span></td></tr>
+    <tr><td><table width="100%" cellpadding="6" cellspacing="0" role="presentation" style="font-size:13px;border-collapse:collapse">
+      <tr style="color:#6b7280;font-size:11px;text-align:right"><td style="text-align:left">Responsable</td><td>Obertes</td><td>Vençuts</td><td>Avui</td><td>Pipeline</td><td>Previsió pond.</td></tr>
+      ${team.map(t => `<tr style="text-align:right;border-top:1px solid #eef0f2"><td style="text-align:left;font-weight:600">${esc(t.r)}</td><td>${t.n}</td><td style="color:${t.overdue ? "#c62828" : "#374151"}">${t.overdue}</td><td>${t.today}</td><td>${eur(t.pipe)}</td><td>${eur(t.fc)}</td></tr>`).join("")}
+    </table></td></tr>`;
+
+  const hello = empty
+    ? "No tens cap contacte pendent ni cap oferta parada. Bon dia! 🎉"
+    : `Tens <b>${today.length}</b> contacte${today.length === 1 ? "" : "s"} per avui${overdue.length ? ` i <b style="color:#c62828">${overdue.length}</b> de vençut${overdue.length === 1 ? "" : "s"}` : ""}.`;
+
+  const html = `<!DOCTYPE html><html lang="ca"><body style="margin:0;background:#eef2f0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937">
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center" style="padding:16px 8px">
+  <table width="620" cellpadding="0" cellspacing="0" role="presentation" style="max-width:620px;width:100%;background:#fff;border-radius:12px;overflow:hidden">
+    <tr><td style="background:#1d6458;color:#fff;padding:18px 22px"><div style="font-size:12px;opacity:.8;letter-spacing:.5px">LKN SISTEMES · PIPELINE CRM</div>
+      <div style="font-size:20px;font-weight:700;margin-top:2px">Bon dia, ${esc(user)}</div><div style="font-size:13px;opacity:.85">${esc(dateTxt)}</div></td></tr>
+    <tr><td style="padding:16px 22px 22px"><table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+      <tr><td style="font-size:15px;padding-bottom:4px">${hello}</td></tr>
+      <tr><td style="font-size:12px;color:#6b7280;padding-bottom:2px">Pipeline obert: <b>${eur(pipeline)}</b> · Previsió ponderada: <b>${eur(weighted(open))}</b></td></tr>
+      ${sections}${teamHtml}
+      <tr><td style="padding-top:22px"><a href="${esc(appUrl)}" style="display:inline-block;background:#1d6458;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px">Obrir el pipeline</a></td></tr>
+    </table></td></tr></table></td></tr></table></body></html>`;
+
+  const L = [`Bon dia, ${user} · ${dateTxt}`, `Per avui: ${today.length} · Vençuts: ${overdue.length} · Pipeline obert: ${eur(pipeline)}`, ""];
+  const tl = (t, a, f) => { if (a.length) { L.push(t.toUpperCase() + ` (${a.length})`); a.slice(0, MAX).forEach(x => L.push("- " + f(x))); L.push(""); } };
+  tl("Contactes vençuts", overdue, c => `${clip(c.nom, 70)} · ${c.client || "—"} (fa ${todayN - proxN(c)} d)`);
+  tl("Per fer avui", today, c => `${clip(c.nom, 70)} · ${c.client || "—"}`);
+  tl("Propers 7 dies", week, c => `${c.prox} · ${clip(c.nom, 70)} · ${c.client || "—"}`);
+  tl("Ofertes parades", stalled, c => `${clip(c.nom, 70)} · ${c.client || "—"} (${Math.round(ageDays(c))} d)`);
+  tl("Moviments dels últims 3 dies", moved, ({ c, h }) => `${clip(c.nom, 70)} → ${STAGE_NAMES[h.col]}`);
+  L.push(appUrl);
+
+  return { subject, html, text: L.join("\n"), empty, counts: { overdue: overdue.length, today: today.length, week: week.length, stalled: stalled.length, moved: moved.length } };
+}
+
+async function sendMail(env, m) {
+  const from = env.DIGEST_FROM;
+  if (!from) throw new Error("Falta la variable DIGEST_FROM (adreça remitent)");
+  const fromName = env.DIGEST_FROM_NAME || "Pipeline LKN";
+  if (env.EMAIL && typeof env.EMAIL.send === "function") {
+    const r = await env.EMAIL.send({ from: { email: from, name: fromName }, to: { email: m.to, name: m.toName }, subject: m.subject, html: m.html, text: m.text });
+    return { via: "cloudflare", id: r && r.messageId };
+  }
+  if (env.BREVO_API_KEY) {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sender: { name: fromName, email: from }, to: [{ email: m.to, name: m.toName }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+    });
+    if (!res.ok) throw new Error("Brevo " + res.status + ": " + (await res.text()).slice(0, 200));
+    return { via: "brevo" };
+  }
+  throw new Error("No hi ha cap sistema d'enviament configurat (binding EMAIL o secret BREVO_API_KEY)");
+}
+
+function digestRecipients(env) {
+  try {
+    const r = JSON.parse(env.DIGEST_RECIPIENTS || "{}");
+    return Object.fromEntries(Object.entries(r).filter(([, e]) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e))));
+  } catch { return {}; }
+}
+
+// opts: {only: "MLL", force: bool (envia encara que estigui buit), dryRun: bool}
+async function runDigest(env, opts) {
+  opts = opts || {};
+  const kv = getKV(env);
+  const recipients = digestRecipients(env);
+  const now = new Date();
+  const todayYmd = madridParts(now).ymd;
+  if (!opts.force && !opts.dryRun && (await kv.get(DIGEST_LAST_KEY)) === todayYmd) return { skipped: "ja enviat avui", results: [] };
+  const data = await loadData(kv);
+  const st = (await kv.get(SETTINGS_KEY, "json")) || {};
+  const probs = { ...PROB_DEFAULT, ...(st.probs || {}) };
+  const appUrl = env.APP_URL || "https://ffontsere.github.io/lkn-crm/";
+  const manager = (env.DIGEST_MANAGER || "FF").toUpperCase();
+  const results = [];
+  for (const [user, to] of Object.entries(recipients)) {
+    if (opts.only && opts.only !== user) continue;
+    const d = buildDigest(data.cards, user, { todayN: dayNum(todayYmd), nowMs: now.getTime(), probs, appUrl, isManager: user === manager });
+    if (opts.dryRun) { results.push({ user, to, ...d }); continue; }
+    if (d.empty && !opts.force) { results.push({ user, to, skipped: "res a comunicar" }); continue; }
+    try { results.push({ user, to, ...(await sendMail(env, { to, toName: user, subject: d.subject, html: d.html, text: d.text })), counts: d.counts }); }
+    catch (err) { results.push({ user, to, error: String(err && err.message || err) }); }
+  }
+  if (!opts.force && !opts.dryRun && results.some(r => r.via)) await kv.put(DIGEST_LAST_KEY, todayYmd);
+  return { date: todayYmd, results };
+}
+
 // ── Router ───────────────────────────────────────────────────────────────
 async function handle(req, env) {
   const cors = corsHeaders(env, req);
@@ -256,6 +446,26 @@ async function handle(req, env) {
     return json({ entries: entries.sort((a, b) => String(b.t).localeCompare(String(a.t))) }, 200, cors);
   }
 
+  if (sub === "/digest/preview" && req.method === "GET") {
+    const user = (auth.user || url.searchParams.get("user") || "").toUpperCase();
+    const r = await runDigest(env, { only: user, dryRun: true });
+    const d = r.results[0];
+    if (!d) return json({ error: "Aquest usuari no té adreça a DIGEST_RECIPIENTS" }, 404, cors);
+    if (url.searchParams.get("format") === "html") {
+      return new Response(d.html, { headers: { "Content-Type": "text/html; charset=utf-8", ...cors } });
+    }
+    return json({ user, to: d.to, subject: d.subject, text: d.text, counts: d.counts }, 200, cors);
+  }
+  if (sub === "/digest/send" && req.method === "POST") {
+    // Prova: només s'envia a l'adreça de qui fa la petició (amb el token antic, a la de ?user=)
+    const user = (auth.user || url.searchParams.get("user") || "").toUpperCase();
+    if (!user) return json({ error: "Falta l'usuari" }, 400, cors);
+    const r = await runDigest(env, { only: user, force: true });
+    const d = r.results[0];
+    if (!d) return json({ error: "Aquest usuari no té adreça a DIGEST_RECIPIENTS" }, 404, cors);
+    return json(d.error ? { error: d.error } : { ok: true, to: d.to, via: d.via, counts: d.counts }, d.error ? 502 : 200, cors);
+  }
+
   return json({ error: "Not found" }, 404, cors);
 }
 
@@ -266,6 +476,13 @@ export default {
   },
   // Cron Trigger: còpia automàtica cada nit
   async scheduled(event, env, ctx) {
+    if (DIGEST_CRONS.has(event.cron)) {
+      // Dos activadors (5:30 i 6:30 UTC) cobreixen l'hora d'estiu i d'hivern: només un compleix les 7 locals
+      if (env.DIGEST_ENABLED === "0") return;
+      if (madridParts(new Date(event.scheduledTime || Date.now())).hour !== DIGEST_HOUR) return;
+      ctx.waitUntil(runDigest(env, {}));
+      return;
+    }
     ctx.waitUntil(createBackup(getKV(env), env, "nit"));
   },
 };

@@ -818,6 +818,7 @@ a.card-name:hover {
     <div class="mrow"><label>Token d'autenticació (Bearer)</label><input id="cfg-token" type="password" placeholder="secret..."></div>
     <div class="cfg-actions">
       <button id="cfg-test">🔌 Provar connexió</button>
+      <button id="cfg-digest">✉ Enviar-me el resum de prova</button>
       <button id="cfg-pull">⬇ Descarregar del servidor</button>
       <button id="cfg-push" class="primary">⬆ Pujar al servidor</button>
       <button id="cfg-disable" class="danger">✕ Desactivar sync</button>
@@ -2861,6 +2862,22 @@ document.getElementById("btn-cfg").addEventListener("click", openConfigModal);
 document.getElementById("cfg-close").addEventListener("click", closeConfigModal);
 document.getElementById("config-overlay").addEventListener("click", e=>{
   if(e.target.id === "config-overlay") closeConfigModal();
+});
+document.getElementById("cfg-digest").addEventListener("click", async ()=>{
+  const url = document.getElementById("cfg-url").value.trim().replace(/\/$/,"");
+  const token = document.getElementById("cfg-token").value.trim();
+  if(!url || !token){ showToast("Omple primer la URL i el token", null); return; }
+  const btn = document.getElementById("cfg-digest"); btn.disabled = true;
+  try {
+    const user = (typeof getCurrentUser === "function" && getCurrentUser()) || "";
+    const res = await fetch(`${url}/crm-pipeline/digest/send` + (user ? `?user=${encodeURIComponent(user)}` : ""), {
+      method: "POST", headers: {"Authorization": "Bearer " + token},
+    });
+    const data = await res.json().catch(()=>({}));
+    if(res.ok && data.ok) showToast(`✉ Resum enviat a ${data.to}`, null);
+    else showToast("✉ No s'ha pogut enviar: " + (data.error || res.status), null);
+  } catch(err){ showToast("✉ Error de xarxa: " + err.message, null); }
+  finally { btn.disabled = false; }
 });
 document.getElementById("cfg-test").addEventListener("click", async ()=>{
   const url = document.getElementById("cfg-url").value.trim();
