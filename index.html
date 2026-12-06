@@ -670,7 +670,12 @@ a.card-name:hover {
 /* ══════════════ TEMA LKN (colors del web lknsistemes.com) ══════════════
    S'activa amb la classe html.t-lkn. Fases amb els colors de la instal·lació:
    retorn (blau) → llautó → impulsió (vermell); guanyada en turquesa LKN. */
-#heatbar, #f-dark { display:none; }
+#heatbar, #f-dark, .logo-img { display:none; }
+.t-lkn .logo-img { display:block; height:40px; width:auto; }
+.t-lkn .logo-icon, .t-lkn .logo-lkn { display:none; }
+.t-lkn .logo-sub { margin-top:0; font-size:12px; font-weight:600; color:var(--text2); }
+.t-lkn .logo-wrap { gap:12px; }
+@media (max-width:640px){ .t-lkn .logo-img { height:32px; } .t-lkn .logo-txt { display:none; } }
 html.t-lkn {
   --lkn-teal:#009E8E; --lkn-dark:#00796D; --lkn-light:#4FC2B4;
   --bg:#F4F6F7; --bg-col:#EAEEEE; --bg-card:#FFFFFF;
@@ -949,8 +954,9 @@ table.ct input[type=checkbox] { width:16px; height:16px; accent-color:var(--lkn-
 
 <div id="header">
   <div class="logo-wrap">
+    <img class="logo-img" src="icons/logo-lkn.png" alt="LKN Sistemes" width="111" height="40">
     <div class="logo-icon">🎯</div>
-    <div><div class="logo-lkn">LKN <span>sistemes</span></div><div class="logo-sub">Pipeline CRM</div></div>
+    <div class="logo-txt"><div class="logo-lkn">LKN <span>sistemes</span></div><div class="logo-sub">Pipeline CRM</div></div>
   </div>
   <div class="stat-chip"><span class="sc-l">Pipeline</span><span class="sc-v" id="stat-pipeline" style="color:#3aaa95">—</span></div>
   <div class="stat-chip"><span class="sc-l">Guanyat</span><span class="sc-v" id="stat-guanyat" style="color:#4aaa6a">—</span></div>
