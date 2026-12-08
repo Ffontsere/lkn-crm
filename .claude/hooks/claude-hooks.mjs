@@ -7,7 +7,7 @@
 //   stop       Stop                   → recorda pujar la versió del service worker
 // Sortida 2 = bloqueja i el missatge (stderr) li arriba a Claude.
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
-import { execSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { join, relative, extname } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -15,7 +15,14 @@ const mode = process.argv[2];
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 let cfg = {};
 try { cfg = JSON.parse(readFileSync(join(root, '.claude/hooks/config.json'), 'utf8')); }
-catch (e) { if (existsSync(join(root, '.claude/hooks/config.json'))) fail(`config.json dels ganxos no és vàlid: ${e.message}`); }
+catch (e) {
+  if (existsSync(join(root, '.claude/hooks/config.json'))) {
+    const msg = `config.json dels ganxos no és vàlid: ${e.message}`;
+    // En mode stop, sortir amb 2 faria continuar Claude sense fi: només s'avisa.
+    if (mode === 'stop') { process.stderr.write(msg + '\n'); process.exit(1); }
+    fail(msg);
+  }
+}
 let input = {};
 try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch (e) { input = {}; }
 
@@ -36,23 +43,63 @@ const SECRET_PATTERNS = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'clau privada'],
   [/(X-Auth-Token|Authorization|api[_-]?key|secret|password)["']?\s*[:=]\s*["'](Bearer\s+)?[A-Za-z0-9._~+\/-]{24,}["']/i, 'credencial escrita al codi'],
 ];
+const mask = (t) => t.slice(0, 6) + '…';
+const unquote = (t) => t.replace(/^(["'])(.*)\1$/, '$2');
+// Divideix l'ordre en trossos (&&, ||, ;, |, salts de línia) i cada tros en paraules.
+const segments = (cmd) => cmd.split(/&&|\|\||[;|\n]/).map((x) => x.trim().split(/\s+/).filter(Boolean).map(unquote)).filter((w) => w.length);
+// Paraules d'una ordre git a partir del subordre (salta `git -C dir`, `git -c a=b`...).
+function gitSub(w) {
+  const g = w.findIndex((x) => x === 'git' || /\/git$/.test(x)); if (g < 0) return null;
+  let i = g + 1;
+  while (i < w.length && w[i].startsWith('-')) i += /^(-C|-c|--git-dir|--work-tree)$/.test(w[i]) ? 2 : 1;
+  return i < w.length ? { sub: w[i], args: w.slice(i + 1) } : null;
+}
+function scanSecrets(text, where, out) {
+  for (const line of text.split('\n')) for (const [re, what] of SECRET_PATTERNS) {
+    const m = line.match(re); if (m) out.push(`${where}: ${what} (${mask(m[0])})`);
+  }
+}
 function preBash() {
   const cmd = String(input.tool_input?.command || '');
-  const commits = /\bgit\b[^;&|]*\bcommit\b/.test(cmd);
-  const pushes = /\bgit\b[^;&|]*\bpush\b/.test(cmd);
-  if (!commits && !pushes) return;
-  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-  const createsBranch = /\b(checkout\s+-b|switch\s+-c|checkout\s+-B)\b/.test(cmd);
+  const segs = segments(cmd).map((w) => ({ w, g: gitSub(w) })).filter((x) => x.g);
+  if (!segs.some(({ g }) => g.sub === 'commit' || g.sub === 'push')) return;
   const prot = cfg.protectedBranches || ['main', 'master'];
-  if (!createsBranch && prot.includes(branch))
-    fail(`Ganxo: estàs a la branca «${branch}». Les regles del repo diuen que no es treballa directament a ${branch}: crea una branca (git checkout -b ...) i fes-hi el commit.`);
-  if (pushes && new RegExp(`\\bpush\\b.*(\\s|:)(${prot.join('|')})(\\s|$)`).test(cmd))
-    fail(`Ganxo: no es fa push directe a ${prot.join('/')}. Puja la branca de treball i obre una PR.`);
-  if (commits) {
-    const diff = git(['diff', 'HEAD', '--no-color', '-U0']) || git(['diff', '--cached', '--no-color', '-U0']);
-    const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
-    for (const line of added) for (const [re, what] of SECRET_PATTERNS)
-      if (re.test(line)) fail(`Ganxo: sembla que el commit conté un secret (${what}). El repo és públic: treu-lo del codi i posa'l a Cloudflare o als secrets de GitHub.\nLínia: ${line.slice(0, 160)}`);
+  const isProt = (b) => prot.includes(String(b || '').replace(/^refs\/heads\//, ''));
+  let branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  let adds = false;
+  for (const { g: { sub, args } } of segs) {
+    const pos = args.filter((a) => !a.startsWith('-'));
+    if (sub === 'checkout' || sub === 'switch') {
+      // checkout -b X / switch -c X / checkout X (no fitxers: «checkout -- f» o «checkout X f» no canvien de branca)
+      const flag = args.findIndex((a) => /^-(b|B|c|C)$/.test(a) || a === '--orphan');
+      if (flag >= 0 && args[flag + 1]) branch = args[flag + 1];
+      else if (!args.includes('--') && pos.length === 1) branch = pos[0];
+    } else if (sub === 'add') adds = true;
+    else if (sub === 'commit' && isProt(branch))
+      fail(`Ganxo: el commit aniria a la branca «${branch}». Les regles del repo diuen que no es treballa directament a ${branch}: crea una branca (git checkout -b ...) i fes-hi el commit.`);
+    else if (sub === 'push') {
+      // pos[0] = remot; la resta, refspecs. Sense refspec: es puja la branca actual.
+      const specs = pos.slice(1);
+      const dests = specs.length ? specs.map((sp) => {
+        const [src, dst] = sp.replace(/^\+/, '').split(':');
+        return dst !== undefined ? dst : (src === 'HEAD' ? branch : src);
+      }) : (args.includes('--all') || args.includes('--mirror') ? prot : [branch]);
+      const bad = dests.find(isProt);
+      if (bad) fail(`Ganxo: aquest push aniria a «${bad.replace(/^refs\/heads\//, '')}». No es fa push directe a ${prot.join('/')}: puja la branca de treball i obre una PR.`);
+    }
+  }
+  if (segs.some(({ g }) => g.sub === 'commit')) {
+    const found = [];
+    let file = '?';
+    for (const line of (git(['diff', 'HEAD', '--no-color', '-U0']) || git(['diff', '--cached', '--no-color', '-U0'])).split('\n')) {
+      if (line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '');
+      else if (line.startsWith('+')) scanSecrets(line, file, found);
+    }
+    // Fitxers nous que el mateix `git add` de l'ordre afegirà al commit
+    if (adds) for (const f of git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)) {
+      try { scanSecrets(readFileSync(join(root, f), 'utf8'), f, found); } catch (e) { process.stderr.write(`(Ganxo: no he pogut llegir ${f}: ${e.message})\n`); }
+    }
+    if (found.length) fail(`Ganxo: sembla que el commit conté secrets. El repo és públic: treu-los del codi i posa'ls a Cloudflare o als secrets de GitHub.\n${[...new Set(found)].slice(0, 10).join('\n')}`);
   }
 }
 
@@ -96,7 +143,7 @@ function postEdit() {
         if (type && !/^(module|text\/javascript|application\/javascript)$/i.test(type)) continue;
         const line = src.slice(0, m.index).split('\n').length;
         const tf = join(dir, `s${i}.js`); writeFileSync(tf, body);
-        const e = checkJs(tf, type === 'module');
+        const e = checkJs(tf, /^module$/i.test(type));
         if (e) errs.push(`Sintaxi del <script> núm. ${i} de ${r} (comença a la línia ${line}):\n${e.split(tf + ':').join('\u0000').replace(/\u0000(\d+)/g, (_, n) => `${r}:${+n + line - 1}`)}`);
       }
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -110,7 +157,7 @@ function postEdit() {
     while ((m = re.exec(txt))) errs.push(`${r}:${txt.slice(0, m.index).split('\n').length}: catch buit. Regla del repo: cap error silenciós; mostra'l o registra'l.`);
   }
   for (const c of cfg.afterEdit || []) if (r.startsWith(c.when) && (!c.ext || r.endsWith(c.ext))) {
-    if (c.requires && !existsSync(join(root, c.requires))) { process.stderr.write(`(Ganxo: «${c.run}» omès perquè falta ${c.requires}.)\n`); continue; }
+    if (c.requires && !existsSync(join(root, c.requires))) { errs.push(`Falta ${c.requires}: executa «npm ci» (o «npm install») perquè el ganxo pugui passar «${c.run}» després d'editar ${r}.`); continue; }
     const res = spawnSync(c.run, { cwd: root, shell: true, encoding: 'utf8', timeout: (c.timeout || 120) * 1000 });
     if (res.status !== 0) errs.push(`«${c.run}» ha fallat després d'editar ${r}:\n${(res.stdout + res.stderr).trim().split('\n').slice(-25).join('\n')}`);
   }

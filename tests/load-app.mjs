@@ -17,7 +17,7 @@ for (const src of SCRIPTS) {
     if (node.type === 'FunctionDeclaration') DECLS.set(node.id.name, src.slice(node.start, node.end));
     if (node.type === 'VariableDeclaration')
       for (const d of node.declarations)
-        if (d.id.type === 'Identifier') DECLS.set(d.id.name, `const ${src.slice(d.start, d.end)};`);
+        if (d.id.type === 'Identifier') DECLS.set(d.id.name, `${node.kind} ${src.slice(d.start, d.end)};`); // const/let/var tal com és
   }
 }
 
