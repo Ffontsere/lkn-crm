@@ -1,0 +1,33 @@
+{
+  "serviceWorker": {
+    "file": "sw.js",
+    "what": "CACHE (lkn-crm-vN)",
+    "ignore": [
+      ".claude/",
+      ".github/",
+      ".githooks/",
+      "tests/",
+      "dev/",
+      ".md",
+      ".gitignore",
+      "package.json",
+      "package-lock.json",
+      "worker/"
+    ]
+  },
+  "afterEdit": [
+    {
+      "when": "index.html",
+      "run": "npm test",
+      "requires": "node_modules",
+      "timeout": 120
+    },
+    {
+      "when": "worker/",
+      "ext": ".js",
+      "run": "npm test",
+      "requires": "node_modules",
+      "timeout": 120
+    }
+  ]
+}
