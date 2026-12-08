@@ -1,0 +1,22 @@
+name: Proves
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  proves:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sintaxi
+        run: |
+          node --check worker/worker.js
+          python3 -c "import re;s=open('index.html',encoding='utf-8').read();[open(f'/tmp/s{i}.js','w').write(b) for i,b in enumerate(re.findall(r'<script>(.*?)</script>',s,re.S))]"
+          for f in /tmp/s*.js; do node --check "$f"; done
+      - run: npm ci
+      - name: Proves (importació/exportació d'Excel, fusió i Worker)
+        run: npm test

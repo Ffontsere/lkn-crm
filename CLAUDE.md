@@ -26,10 +26,13 @@ App Kanban d'ofertes HVAC de LKN Sistemes. Un sol `index.html` (HTML + CSS + JS,
 
 ## Com fer un canvi
 
+Ganxos de Claude Code (`.claude/settings.json` + `.claude/hooks/`): aturen commits a `main` i commits amb secrets, passen `node --check` a cada edició, executen `npm test` quan es toca `index.html` o `worker/` i recorden pujar `CACHE` a `sw.js`.
+
 1. Treballa en una branca, mai directament a `main`. Mostra el diff abans del commit.
 2. Valida:
    - Extreu cada `<script>` d'`index.html` i passa-hi `node --check`; `node --check worker/worker.js`.
-   - Prova amb Node les funcions tocades (parse, filtres, dates, sincronia).
+   - `npm test` (cal `npm install` la primera vegada) ha d'acabar amb 0 errors. Cobreix la importació i l'exportació d'Excel (detecció de capçaleres, estats, dates, imports, round-trip), la fusió local ↔ servidor i el Worker (autenticació, 409, desats simultanis, còpies, registre, resum). GitHub Actions («Proves») les repeteix a cada push.
+   - Funció nova o tocada: afegeix-ne el cas a `tests/` (`tests/load-app.mjs` carrega funcions d'`index.html` pel nom, sense DOM).
    - Si toca import/export o càlculs: compara recomptes per etapa i per responsable abans i després. L'Excel real no és al repo: demana'l o fes servir dades fictícies.
 3. Puja `CACHE` a `sw.js` si canvien fitxers servits.
 4. Obre una PR amb un resum curt: què canvia i què ha de provar Francesc.
@@ -39,4 +42,4 @@ App Kanban d'ofertes HVAC de LKN Sistemes. Un sol `index.html` (HTML + CSS + JS,
 
 - Quan FF, MLL i JFT entrin tots amb el seu token: `ALLOW_LEGACY=0` i esborrar el secret `CRM_AUTH_TOKEN`.
 - `index.html` pesa uns 760 KB: treure'n les imatges o dades incrustades a fitxers a part.
-- No hi ha proves automàtiques: afegir-ne per a la importació d'Excel i per al Worker.
+- La capçalera catalana «Import» no es detecta com a valor (`XI_FIELD_HINTS.valor` només té «importe»).
