@@ -1689,7 +1689,8 @@ function resetToSeed(){
 function fmt(v){if(!v&&v!==0)return null;return Number(v).toLocaleString("ca-ES",{minimumFractionDigits:0,maximumFractionDigits:0})+" €";}
 function fmtK(v){if(v>=1000000)return (v/1000000).toFixed(1).replace(/\.0$/,"")+"M €";if(v>=1000)return (v/1000).toFixed(0)+"k €";return fmt(v)||"0 €";}
 function genId(){return "n"+Date.now()+Math.random().toString(36).slice(2,5);}
-function escHtml(s){const d=document.createElement("div");d.textContent=String(s||"");return d.innerHTML;}
+// Escapa també les cometes: es fa servir dins d'atributs (title="…", value="…")
+function escHtml(s){return String(s||"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
 function normStr(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
 
 // Assigna `order` i `updatedAt` a cards que no en tinguin (migració)
