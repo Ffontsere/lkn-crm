@@ -143,6 +143,52 @@ test("còpies: només es pot llegir o esborrar una clau de còpia", async () => 
   assert.deepEqual(r.body.cards.map((c) => c.id), ['a']);
 });
 
+test('còpies: només BACKUP_ADMINS (per defecte FF) les pot esborrar; el token antic tampoc', async () => {
+  const { call } = setup({ extra: { ALLOW_LEGACY: '1', CRM_AUTH_TOKEN: 'prova-antic-0000000' } });
+  await call('PUT', '/crm-pipeline', { body: { cards: [oferta('a')], expectedVersion: 0 } });
+  const key = encodeURIComponent((await call('POST', '/crm-pipeline/backup')).body.key);
+  assert.equal((await call('DELETE', '/crm-pipeline/backup/' + key, { user: 'MLL' })).status, 403);
+  assert.equal((await call('DELETE', '/crm-pipeline/backup/' + key, { token: 'prova-antic-0000000' })).status, 403);
+  assert.equal((await call('GET', '/crm-pipeline/backup/' + key, { user: 'MLL' })).status, 200, 'llegir sí que pot');
+  assert.equal((await call('DELETE', '/crm-pipeline/backup/' + key)).status, 200);
+  const { call: call2 } = setup({ extra: { BACKUP_ADMINS: 'FF, mll' } });
+  await call2('PUT', '/crm-pipeline', { body: { cards: [oferta('a')], expectedVersion: 0 } });
+  const k2 = encodeURIComponent((await call2('POST', '/crm-pipeline/backup')).body.key);
+  assert.equal((await call2('DELETE', '/crm-pipeline/backup/' + k2, { user: 'MLL' })).status, 200);
+});
+
+test('buidar: un desat que treu la meitat o més de les ofertes sempre deixa còpia abans', async () => {
+  const { call } = setup();
+  const deu = Array.from({ length: 10 }, (_, i) => oferta('o' + i));
+  await call('PUT', '/crm-pipeline', { body: { cards: deu, expectedVersion: 0 } });
+  await call('PUT', '/crm-pipeline', { body: { cards: deu, expectedVersion: 1 } }); // còpia automàtica (v1)
+  await call('PUT', '/crm-pipeline', { user: 'MLL', body: { cards: deu.slice(0, 6).concat(oferta('n1'), oferta('n2'), oferta('n3'), oferta('n4')), expectedVersion: 2 } }); // treu 4 de 10: sense còpia (<6 h)
+  assert.equal((await call('GET', '/crm-pipeline/backups')).body.backups.length, 1);
+  const p = await call('PUT', '/crm-pipeline', { user: 'MLL', body: { cards: deu.slice(0, 4), expectedVersion: 3 } }); // treu 6 de 10
+  assert.equal(p.status, 200, 'no es bloqueja: restaurar i importar han de continuar funcionant');
+  const bk = (await call('GET', '/crm-pipeline/backups')).body.backups;
+  assert.equal(bk.length, 2);
+  const buidar = bk.find((b) => b.label.startsWith('abans de buidar'));
+  assert.equal(buidar && buidar.label, 'abans de buidar v3 (MLL)');
+  assert.equal(buidar.count, 10);
+});
+
+test('rotació: les còpies «nit» i «abans de buidar» dels últims 7 dies no s\'esborren', async () => {
+  const { call, env } = setup({ extra: { MAX_BACKUPS: '3' } });
+  const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const put = (name, label, createdAt) => env.LKN_DATA.put('crm-backup-' + name, '[]', { metadata: { createdAt, count: 1, label } });
+  await put('a-nit-vella', 'nit', ago(9));
+  await put('b-nit', 'nit', ago(2));
+  await put('c-buidar', 'abans de buidar v5 (MLL)', ago(1));
+  for (let i = 0; i < 5; i++) await put('d-manual' + i, 'manual MLL', ago(0.5 - i / 100));
+  await call('PUT', '/crm-pipeline', { body: { cards: [oferta('a')], expectedVersion: 0 } });
+  await call('POST', '/crm-pipeline/backup');
+  const keys = (await call('GET', '/crm-pipeline/backups')).body.backups.map((b) => b.key).sort();
+  assert.ok(keys.includes('crm-backup-b-nit') && keys.includes('crm-backup-c-buidar'), keys.join());
+  assert.ok(!keys.includes('crm-backup-a-nit-vella'));
+  assert.equal(keys.length, 5, '3 de les més noves + 2 protegides');
+});
+
 test('CORS: només ffontsere.github.io i localhost', async () => {
   const { env } = setup();
   const pre = (origin) => worker.fetch(new Request('https://lkn-crm.test/crm-pipeline', { method: 'OPTIONS', headers: { Origin: origin } }), env);

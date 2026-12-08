@@ -3068,7 +3068,10 @@ async function apiDeleteBackup(key){
     method: "DELETE",
     headers: {"Authorization": "Bearer " + cfg.token}
   });
-  if(!res.ok) throw new Error(`${res.status}`);
+  if(!res.ok){
+    const err = await res.json().catch(()=>null);
+    throw new Error((err && err.error) || `${res.status}`);
+  }
   return res.json();
 }
 

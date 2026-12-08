@@ -40,6 +40,8 @@
  *   Activadors Cron: "0 2 * * *" (còpia), "30 5 * * 1-5" i "30 6 * * 1-5" (resum).
  *   Proves: POST /crm-pipeline/digest/send  ·  GET /crm-pipeline/digest/preview?format=html
  *   MAX_BACKUPS      per defecte 30
+ *   BACKUP_ADMINS    qui pot esborrar còpies (llista separada per comes), per defecte "FF".
+ *                    Amb un sol token (o el token antic) no es poden esborrar còpies i buidar les dades.
  * Binding KV: LKN_DATA (el mateix que ja tenies). Secret CRM_AUTH_TOKEN: el mateix.
  * Durable Object CRM_STORE (classe PipelineStore): font de veritat de les ofertes, perquè
  *   dos desats simultanis no es puguin trepitjar. Configuració a wrangler.toml. Si no hi és,
@@ -53,6 +55,11 @@ const BACKUP_PREFIX = "crm-backup-";
 const AUDIT_PREFIX = "crm-audit-";
 const AUTO_BACKUP_MS = 6 * 60 * 60 * 1000;
 const AUDIT_TTL = 60 * 60 * 24 * 90; // 90 dies
+// Un desat que treu la meitat o més de les ofertes (amb ≥ SHRINK_MIN) fa sempre una còpia abans,
+// i les còpies "nit" i "abans de buidar" dels últims PROTECT_DAYS no les esborra la rotació.
+const SHRINK_MIN = 10;
+const SHRINK_LABEL = "abans de buidar";
+const PROTECT_DAYS = 7;
 
 // ── Utilitats ────────────────────────────────────────────────────────────
 function getKV(env) {
@@ -138,7 +145,9 @@ async function createBackup(kv, env, by, data) {
   data = data || await loadData(kv);
   if (!data.cards.length) return null;
   const createdAt = new Date().toISOString();
-  const key = BACKUP_PREFIX + createdAt.replace(/[:.]/g, "-");
+  let key = BACKUP_PREFIX + createdAt.replace(/[:.]/g, "-");
+  // Dues còpies en el mateix mil·lisegon no es poden trepitjar (p. ex. «abans de buidar» + manual)
+  if (await kv.get(key)) key += "-" + crypto.randomUUID().slice(0, 8);
   const meta = { createdAt, count: data.cards.length, version: data.version, label: by || "" };
   // Mateix format que la versió anterior: el valor és l'array d'ofertes
   await kv.put(key, JSON.stringify(data.cards), { metadata: meta });
@@ -157,10 +166,23 @@ async function listBackups(kv) {
   return out.sort((a, b) => String(b.createdAt || b.key).localeCompare(String(a.createdAt || a.key)));
 }
 
+function isProtectedBackup(b, now) {
+  const label = String(b.label || "");
+  if (label !== "nit" && !label.startsWith(SHRINK_LABEL)) return false;
+  const t = new Date(b.createdAt).getTime();
+  return Number.isFinite(t) && now - t < PROTECT_DAYS * 86400000;
+}
+
 async function pruneBackups(kv, env) {
   const max = Number(env.MAX_BACKUPS) || 30;
   const all = await listBackups(kv);
-  for (const b of all.slice(max)) await kv.delete(b.key);
+  const now = Date.now();
+  for (const b of all.slice(max)) if (!isProtectedBackup(b, now)) await kv.delete(b.key);
+}
+
+function canDeleteBackups(env, auth) {
+  const admins = String(env.BACKUP_ADMINS || "FF").split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+  return !auth.legacy && !!auth.user && admins.includes(auth.user.toUpperCase());
 }
 
 // ── RESUM DIARI PER CORREU ───────────────────────────────────────────────
@@ -367,7 +389,11 @@ async function applyPut(kv, env, cur, body, user) {
   const updatedAt = new Date().toISOString();
   const version = Number(cur.version) + 1;
   let lastBackupAt = cur.lastBackupAt || null;
-  if (cur.cards.length && (!lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > AUTO_BACKUP_MS)) {
+  const shrinks = cur.cards.length >= SHRINK_MIN && removed.length * 2 >= cur.cards.length;
+  if (shrinks) {
+    await createBackup(kv, env, `${SHRINK_LABEL} v${cur.version} (${user || "token antic"})`, { cards: cur.cards, version: cur.version });
+    lastBackupAt = updatedAt;
+  } else if (cur.cards.length && (!lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > AUTO_BACKUP_MS)) {
     await createBackup(kv, env, "auto-v" + cur.version, { cards: cur.cards, version: cur.version });
     lastBackupAt = updatedAt;
   }
@@ -543,7 +569,11 @@ async function handle(req, env) {
       const meta = (page.keys[0] && page.keys[0].metadata) || {};
       return json({ key, ...meta, cards: Array.isArray(b) ? b : (b.cards || []) }, 200, cors);
     }
-    if (req.method === "DELETE") { await kv.delete(key); return json({ ok: true, deleted: key }, 200, cors); }
+    if (req.method === "DELETE") {
+      if (!canDeleteBackups(env, auth)) return json({ error: "Només " + (env.BACKUP_ADMINS || "FF") + " pot esborrar còpies" }, 403, cors);
+      await kv.delete(key);
+      return json({ ok: true, deleted: key }, 200, cors);
+    }
   }
 
   if (sub === "/audit" && req.method === "GET") {
