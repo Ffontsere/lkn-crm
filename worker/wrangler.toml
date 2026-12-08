@@ -1,0 +1,26 @@
+# Configuració del Worker lkn-crm (Pipeline CRM LKN)
+# Desplegar des d'aquesta carpeta:  npx wrangler deploy
+name = "lkn-crm"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Conserva les variables posades al tauler de Cloudflare (ALLOWED_ORIGINS, DIGEST_*, …).
+# Els secrets (CRM_AUTH_TOKEN, USER_TOKENS, BREVO_API_KEY) no es toquen mai en desplegar.
+keep_vars = true
+
+[[kv_namespaces]]
+binding = "LKN_DATA"
+id = "4a04ffe0ea294944b5c6e7d9cb81c332"
+
+# Font de veritat de les ofertes (evita perdre desats simultanis)
+[[durable_objects.bindings]]
+name = "CRM_STORE"
+class_name = "PipelineStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PipelineStore"]
+
+# Còpia cada nit (2:00 UTC) i resum diari (7:30 hora de Madrid, estiu i hivern)
+[triggers]
+crons = ["0 2 * * *", "30 5 * * 1-5", "30 6 * * 1-5"]

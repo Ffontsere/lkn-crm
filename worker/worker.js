@@ -41,6 +41,9 @@
  *   Proves: POST /crm-pipeline/digest/send  ·  GET /crm-pipeline/digest/preview?format=html
  *   MAX_BACKUPS      per defecte 30
  * Binding KV: LKN_DATA (el mateix que ja tenies). Secret CRM_AUTH_TOKEN: el mateix.
+ * Durable Object CRM_STORE (classe PipelineStore): font de veritat de les ofertes, perquè
+ *   dos desats simultanis no es puguin trepitjar. Configuració a wrangler.toml. Si no hi és,
+ *   el Worker funciona com abans (només KV). GET /crm-pipeline/whoami diu quin fa servir.
  */
 
 const DATA_KEY = "crm-pipeline";          // array d'ofertes (igual que la versió anterior)
@@ -131,8 +134,8 @@ async function appendAudit(kv, entry) {
 }
 
 // ── Còpies ───────────────────────────────────────────────────────────────
-async function createBackup(kv, env, by) {
-  const data = await loadData(kv);
+async function createBackup(kv, env, by, data) {
+  data = data || await loadData(kv);
   if (!data.cards.length) return null;
   const createdAt = new Date().toISOString();
   const key = BACKUP_PREFIX + createdAt.replace(/[:.]/g, "-");
@@ -339,6 +342,136 @@ async function runDigest(env, opts) {
   return { date: todayYmd, results };
 }
 
+// ── Desat amb control de versió ──────────────────────────────────────────
+// cur: {cards, version, updatedAt, lastBackupAt}. No escriu les dades: retorna
+// {status, body, next?, audit?} perquè qui la crida ho desi on toqui.
+async function applyPut(kv, env, cur, body, user) {
+  if (!body || !Array.isArray(body.cards)) return { status: 400, body: { error: "Falta 'cards'" } };
+  if (Number(body.expectedVersion) !== Number(cur.version)) {
+    return { status: 409, body: { error: "Conflict", serverCards: cur.cards, serverVersion: cur.version, serverUpdatedAt: cur.updatedAt } };
+  }
+  // Qui ha canviat què: el servidor marca l'autor real de cada oferta tocada
+  const prev = new Map(cur.cards.map(c => [c && c.id, cardSig(c)]));
+  const nextIds = new Set();
+  const changed = [], added = [];
+  const cards = body.cards.map(c => {
+    if (!c || !c.id) return c;
+    nextIds.add(c.id);
+    const before = prev.get(c.id);
+    if (before === undefined) added.push(c.id);
+    else if (before !== cardSig(c)) changed.push(c.id);
+    else return c;
+    return user ? { ...c, updatedBy: user } : c;
+  });
+  const removed = cur.cards.filter(c => c && c.id && !nextIds.has(c.id)).map(c => c.id);
+  const updatedAt = new Date().toISOString();
+  const version = Number(cur.version) + 1;
+  let lastBackupAt = cur.lastBackupAt || null;
+  if (cur.cards.length && (!lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > AUTO_BACKUP_MS)) {
+    await createBackup(kv, env, "auto-v" + cur.version, { cards: cur.cards, version: cur.version });
+    lastBackupAt = updatedAt;
+  }
+  const audit = (added.length || changed.length || removed.length) ? {
+    t: updatedAt, user: user || "(token antic)", v: version,
+    added: added.slice(0, 50), changed: changed.slice(0, 50), removed: removed.slice(0, 50),
+    n: { added: added.length, changed: changed.length, removed: removed.length },
+  } : null;
+  return { status: 200, body: { version, updatedAt }, next: { cards, version, updatedAt, lastBackupAt }, audit };
+}
+
+// Escriu l'estat al KV (format de sempre: la versió antiga del Worker el pot seguir llegint)
+async function writeKV(kv, s) {
+  await kv.put(DATA_KEY, JSON.stringify(s.cards));
+  await kv.put(META_KEY, JSON.stringify({ version: s.version, updatedAt: s.updatedAt, lastBackupAt: s.lastBackupAt }));
+}
+
+// ── Durable Object: font de veritat de les ofertes ───────────────────────
+// KV no és atòmic i pot servir dades endarrerides fins a ~60 s: dos desats gairebé
+// simultanis podien passar tots dos el control de versió i un es perdia sense avís.
+// Ara hi ha UNA sola instància ("main") que atén les peticions d'una en una i desa
+// a l'emmagatzematge propi del Durable Object (consistent). Després de cada desat
+// copia l'estat al KV, perquè les còpies, el resum diari i la versió antiga del
+// Worker continuïn funcionant.
+const STORE_NAME = "main";
+const CHUNK_CHARS = 400000; // trossos de ≤ ~800 KB (límit: 2 MB per valor)
+
+export class PipelineStore {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.state = null;
+    this.queue = Promise.resolve();
+  }
+
+  // Executa les operacions estrictament una darrere l'altra (també mentre s'espera el KV)
+  serial(fn) {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  async load() {
+    if (this.state) return this.state;
+    const st = this.ctx.storage;
+    const meta = await st.get("meta");
+    if (meta) {
+      const keys = Array.from({ length: meta.chunks }, (_, i) => "chunk:" + i);
+      const got = keys.length ? await st.get(keys) : new Map();
+      const raw = keys.map(k => got.get(k) || "").join("");
+      this.state = { cards: raw ? JSON.parse(raw) : [], version: meta.version, updatedAt: meta.updatedAt, lastBackupAt: meta.lastBackupAt || null };
+    }
+    // Primera arrencada, o algú ha desat amb la versió antiga del Worker (només KV): importa del KV
+    const kvData = await loadData(getKV(this.env));
+    if (!this.state || kvData.version > this.state.version) {
+      this.state = { cards: kvData.cards, version: kvData.version, updatedAt: kvData.updatedAt, lastBackupAt: kvData.meta.lastBackupAt || null };
+      await this.persist();
+    }
+    return this.state;
+  }
+
+  async persist() {
+    const s = this.state, st = this.ctx.storage;
+    const raw = JSON.stringify(s.cards);
+    const entries = {};
+    let n = 0;
+    for (let i = 0; i < raw.length; ) {
+      let end = Math.min(i + CHUNK_CHARS, raw.length);
+      const cc = raw.charCodeAt(end - 1);
+      if (end < raw.length && cc >= 0xd800 && cc <= 0xdbff) end--; // no partir un parell substitut
+      entries["chunk:" + n++] = raw.slice(i, end);
+      i = end;
+    }
+    if (n > 120) throw new Error("Massa dades per desar (" + raw.length + " caràcters)");
+    const old = await st.get("meta");
+    entries.meta = { version: s.version, updatedAt: s.updatedAt, lastBackupAt: s.lastBackupAt, chunks: n };
+    await st.put(entries); // una sola crida = escriptura atòmica
+    if (old && old.chunks > n) await st.delete(Array.from({ length: old.chunks - n }, (_, i) => "chunk:" + (n + i)));
+  }
+
+  async fetch(req) {
+    const user = req.headers.get("X-LKN-User") || "";
+    const body = req.method === "PUT" ? await req.text() : null;
+    return this.serial(async () => {
+      const send = (data, status) => new Response(JSON.stringify(data), { status: status || 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
+      const s = await this.load();
+      if (req.method === "GET") return send({ cards: s.cards, version: s.version, updatedAt: s.updatedAt, user });
+      if (req.method !== "PUT") return send({ error: "Mètode no permès" }, 405);
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return send({ error: "JSON invàlid" }, 400); }
+      const kv = getKV(this.env);
+      const r = await applyPut(kv, this.env, s, parsed, user);
+      if (r.status !== 200) return send(r.body, r.status);
+      const before = this.state;
+      this.state = r.next;
+      try { await this.persist(); } catch (e) { this.state = before; throw e; }
+      // Còpia al KV i registre de canvis: si fallen, les dades ja són segures al Durable Object
+      try { await writeKV(kv, r.next); } catch (e) { console.error("Còpia al KV fallida:", e); }
+      if (r.audit) { try { await appendAudit(kv, r.audit); } catch (e) { console.error("Registre fallit:", e); } }
+      return send(r.body, 200);
+    });
+  }
+}
+
 // ── Router ───────────────────────────────────────────────────────────────
 async function handle(req, env) {
   const cors = corsHeaders(env, req);
@@ -354,54 +487,32 @@ async function handle(req, env) {
   const sub = path.slice("/crm-pipeline".length);
 
   // GET/PUT dades
-  if (sub === "") {
+  if (sub === "" && (req.method === "GET" || req.method === "PUT")) {
+    if (env.CRM_STORE) {
+      // Camí bo: tot passa per un únic Durable Object, que atén les peticions d'una en una
+      const stub = env.CRM_STORE.get(env.CRM_STORE.idFromName(STORE_NAME));
+      const r = await stub.fetch("https://crm-store/data", {
+        method: req.method,
+        headers: { "X-LKN-User": auth.user || "", "Content-Type": "application/json" },
+        body: req.method === "PUT" ? await req.text() : undefined,
+      });
+      return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
+    }
+    // Sense Durable Object (configuració antiga): només KV, amb el risc de perdre desats simultanis
     if (req.method === "GET") {
       const d = await loadData(kv);
       return json({ cards: d.cards, version: d.version, updatedAt: d.updatedAt, user: auth.user }, 200, cors);
     }
-    if (req.method === "PUT") {
-      let body;
-      try { body = await req.json(); } catch { return json({ error: "JSON invàlid" }, 400, cors); }
-      if (!body || !Array.isArray(body.cards)) return json({ error: "Falta 'cards'" }, 400, cors);
-      const cur = await loadData(kv);
-      if (Number(body.expectedVersion) !== Number(cur.version)) {
-        return json({ error: "Conflict", serverCards: cur.cards, serverVersion: cur.version, serverUpdatedAt: cur.updatedAt }, 409, cors);
-      }
-      // Qui ha canviat què: el servidor marca l'autor real de cada oferta tocada
-      const prev = new Map(cur.cards.map(c => [c.id, cardSig(c)]));
-      const nextIds = new Set();
-      const changed = [], added = [];
-      const cards = body.cards.map(c => {
-        if (!c || !c.id) return c;
-        nextIds.add(c.id);
-        const before = prev.get(c.id);
-        if (before === undefined) added.push(c.id);
-        else if (before !== cardSig(c)) changed.push(c.id);
-        else return c;
-        return auth.user ? { ...c, updatedBy: auth.user } : c;
-      });
-      const removed = cur.cards.filter(c => c && c.id && !nextIds.has(c.id)).map(c => c.id);
-      const updatedAt = new Date().toISOString();
-      const version = Number(cur.version) + 1;
-      let lastBackupAt = cur.meta.lastBackupAt || null;
-      if (cur.cards.length && (!lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > AUTO_BACKUP_MS)) {
-        await createBackup(kv, env, "auto-v" + cur.version);
-        lastBackupAt = updatedAt;
-      }
-      await kv.put(DATA_KEY, JSON.stringify(cards));
-      await kv.put(META_KEY, JSON.stringify({ version, updatedAt, lastBackupAt }));
-      if (added.length || changed.length || removed.length) {
-        await appendAudit(kv, {
-          t: updatedAt, user: auth.user || "(token antic)", v: version,
-          added: added.slice(0, 50), changed: changed.slice(0, 50), removed: removed.slice(0, 50),
-          n: { added: added.length, changed: changed.length, removed: removed.length },
-        });
-      }
-      return json({ version, updatedAt }, 200, cors);
-    }
+    let body;
+    try { body = await req.json(); } catch { return json({ error: "JSON invàlid" }, 400, cors); }
+    const cur = await loadData(kv);
+    const r = await applyPut(kv, env, { cards: cur.cards, version: cur.version, updatedAt: cur.updatedAt, lastBackupAt: cur.meta.lastBackupAt || null }, body, auth.user);
+    if (r.status === 200) await writeKV(kv, r.next);
+    if (r.audit) await appendAudit(kv, r.audit);
+    return json(r.body, r.status, cors);
   }
 
-  if (sub === "/whoami" && req.method === "GET") return json({ user: auth.user, legacy: auth.legacy }, 200, cors);
+  if (sub === "/whoami" && req.method === "GET") return json({ user: auth.user, legacy: auth.legacy, store: env.CRM_STORE ? "durable-object" : "kv" }, 200, cors);
 
   if (sub === "/settings") {
     if (req.method === "GET") return json({ settings: (await kv.get(SETTINGS_KEY, "json")) || {} }, 200, cors);
