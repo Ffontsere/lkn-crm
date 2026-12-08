@@ -30,13 +30,13 @@ test("detecta les columnes del full «2026»", () => {
 });
 
 test('detecta capçaleres en català', () => {
-  const h = ['ANY', 'DATA ALTA', 'NOM', 'Població - CP', 'Client', 'Responsable', 'ESTAT', 'ESTAT FINAL', 'DATA TANCAMENT'];
+  const h = ['ANY', 'DATA ALTA', 'NOM', 'Població - CP', 'Client', 'Responsable', 'ESTAT', 'ESTAT FINAL', 'DATA TANCAMENT', 'Import'];
   const m = A.xiDetectMapping(h);
   assert.deepEqual(
     { any: h[m.any], fecha_alta: h[m.fecha_alta], nom: h[m.nom], poblacio: h[m.poblacio], client: h[m.client],
-      resp: h[m.resp], col: h[m.col], estat_final: h[m.estat_final], fecha_cierre: h[m.fecha_cierre] },
+      resp: h[m.resp], col: h[m.col], estat_final: h[m.estat_final], fecha_cierre: h[m.fecha_cierre], valor: h[m.valor] },
     { any: 'ANY', fecha_alta: 'DATA ALTA', nom: 'NOM', poblacio: 'Població - CP', client: 'Client',
-      resp: 'Responsable', col: 'ESTAT', estat_final: 'ESTAT FINAL', fecha_cierre: 'DATA TANCAMENT' });
+      resp: 'Responsable', col: 'ESTAT', estat_final: 'ESTAT FINAL', fecha_cierre: 'DATA TANCAMENT', valor: 'Import' });
 });
 
 test('ESTADO Final mana per als estats terminals', () => {

@@ -42,4 +42,3 @@ Ganxos de Claude Code (`.claude/settings.json` + `.claude/hooks/`): aturen commi
 
 - Quan FF, MLL i JFT entrin tots amb el seu token: `ALLOW_LEGACY=0` i esborrar el secret `CRM_AUTH_TOKEN`.
 - `index.html` pesa uns 760 KB: treure'n les imatges o dades incrustades a fitxers a part.
-- La capçalera catalana «Import» no es detecta com a valor (`XI_FIELD_HINTS.valor` només té «importe»).
