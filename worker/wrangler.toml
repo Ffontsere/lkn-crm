@@ -21,6 +21,6 @@ class_name = "PipelineStore"
 tag = "v1"
 new_sqlite_classes = ["PipelineStore"]
 
-# Còpia cada nit (2:00 UTC) i resum diari (7:30 hora de Madrid, estiu i hivern)
+# Un sol activador: còpia diària i resum, a les 7:30 de Madrid (estiu i hivern)
 [triggers]
-crons = ["0 2 * * *", "30 5 * * 1-5", "30 6 * * 1-5"]
+crons = ["30 5,6 * * *"]

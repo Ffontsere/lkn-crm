@@ -4,11 +4,11 @@
  * Novetats respecte a la versió anterior:
  *  - Un token per persona (secret USER_TOKENS). El servidor sap qui fa cada canvi
  *    i ho escriu a cada oferta (updatedBy) i al registre de canvis.
- *  - Còpia automàtica cada nit (Cron Trigger). Es guarden les 30 últimes.
+ *  - Còpia automàtica cada dia a les 7:30 (Cron Trigger). Es guarden les 30 últimes.
  *  - Paràmetres compartits per a tot l'equip (p. ex. probabilitats per fase).
  *  - Mateixes claus de KV que la versió anterior ("crm-pipeline", "crm-pipeline-meta",
  *    "crm-backup-…"): no cal migrar res i es pot tornar a la versió antiga en qualsevol moment.
- *  - A més de la còpia de cada nit, fa una còpia automàtica abans de desar si l'última
+ *  - A més de la còpia diària, fa una còpia automàtica abans de desar si l'última
  *    té més de 6 hores (abans se'n feia una a cada desat i només se'n guardaven 10).
  *
  * Endpoints (tots amb "Authorization: Bearer <token>"):
@@ -37,7 +37,7 @@
  *   DIGEST_ENABLED     "0" per aturar els enviaments
  *   APP_URL            adreça de l'aplicació (per defecte https://ffontsere.github.io/lkn-crm/)
  *   Enviament: binding "EMAIL" (Cloudflare Email Service) o secret BREVO_API_KEY.
- *   Activadors Cron: "0 2 * * *" (còpia), "30 5 * * 1-5" i "30 6 * * 1-5" (resum).
+ *   Activador Cron (un de sol): "30 5,6 * * *" (còpia diària i resum, a les 7:30 de Madrid).
  *   Proves: POST /crm-pipeline/digest/send  ·  GET /crm-pipeline/digest/preview?format=html
  *   MAX_BACKUPS      per defecte 30
  * Binding KV: LKN_DATA (el mateix que ja tenies). Secret CRM_AUTH_TOKEN: el mateix.
@@ -169,7 +169,6 @@ async function pruneBackups(kv, env) {
 // El responsable de l'equip (DIGEST_MANAGER, per defecte FF) hi afegeix un resum per persona.
 const TZ = "Europe/Madrid";
 const DIGEST_HOUR = 7;
-const DIGEST_CRONS = new Set(["30 5 * * 1-5", "30 6 * * 1-5"]); // 5:30 i 6:30 UTC: només una és les 7:30 locals
 const DIGEST_LAST_KEY = "crm-digest-last";
 const STALE_DAYS = 15;
 const OPEN_COLS = ["pdte", "inicial", "ofertada", "caliente", "adjudicada"];
@@ -585,15 +584,14 @@ export default {
     try { return await handle(req, env); }
     catch (err) { return json({ error: String(err && err.message || err) }, 500, corsHeaders(env, req)); }
   },
-  // Cron Trigger: còpia automàtica cada nit
+  // Un sol Cron Trigger (el pla gratuït només en permet 5 per compte). S'executa a les
+  // 5:30 i 6:30 UTC i només actua en la que són les 7:30 a Madrid: còpia cada dia i
+  // resum per correu de dilluns a divendres.
   async scheduled(event, env, ctx) {
-    if (DIGEST_CRONS.has(event.cron)) {
-      // Dos activadors (5:30 i 6:30 UTC) cobreixen l'hora d'estiu i d'hivern: només un compleix les 7 locals
-      if (env.DIGEST_ENABLED === "0") return;
-      if (madridParts(new Date(event.scheduledTime || Date.now())).hour !== DIGEST_HOUR) return;
-      ctx.waitUntil(runDigest(env, {}));
-      return;
-    }
-    ctx.waitUntil(createBackup(getKV(env), env, "nit"));
+    const { ymd, hour } = madridParts(new Date(event.scheduledTime || Date.now()));
+    if (hour !== DIGEST_HOUR) return;
+    ctx.waitUntil(createBackup(getKV(env), env, "diària"));
+    const dow = new Date(dayNum(ymd) * 86400000).getUTCDay();
+    if (dow >= 1 && dow <= 5 && env.DIGEST_ENABLED !== "0") ctx.waitUntil(runDigest(env, {}));
   },
 };
