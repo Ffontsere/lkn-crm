@@ -5,7 +5,7 @@ import { loadApp } from './load-app.mjs';
 
 const A = loadApp([
   'XI_FIELDS', 'XI_FIELD_HINTS', 'xiNormHint', 'xiDetectMapping', 'xiNormColValue', 'xiNormMotiuPerduda',
-  'xiSplitPobCp', 'xiNormResp', 'xiCleanProx', 'xiToIsoDate', 'xiParseDate', 'xiParseMonth', 'xiParseNumber',
+  'xiSplitPobCp', 'xiNormResp', 'xiCleanProx', 'xiToIsoDate', 'xiParseDate', 'xiParseMonth', 'xiParseNumber', 'xiMergeRaw',
   'xiTransformRow', 'genId', 'XE_COLS', 'xeReverseEstat', 'xeIsoToDate', 'xeProxToDate', 'xeCardToRow',
   'PROJECT_CODE_RE', 'extractProjectCode',
 ]);
@@ -145,4 +145,14 @@ test("l'export torna el codi de projecte i ESTADO coherent amb la columna", () =
   assert.deepEqual([...A.xeReverseEstat({ col: 'ofertada' })], ['En curso', 'Ofertada']);
   // Si la targeta s'ha mogut, l'ESTADO original ja no val i es regenera
   assert.deepEqual([...A.xeReverseEstat({ col: 'guanyada', estat: 'En curso', estat_final: 'Ofertada' })], ['Cerrada', 'Ganada']);
+});
+
+test('import amb separador de milers: es fa servir el número de la cel·la', () => {
+  const shown = [['Total Ofertado', 'CP', 'Obra'], ['26,900 €', '08001', 'Bloc 1, escala A'], ['1,234.50 €', '', '4,000 €']];
+  const raw   = [['Total Ofertado', 'CP', 'Obra'], [26900, 8001, 'Bloc 1, escala A'], [1234.5, '', '4,000 €']];
+  const out = A.xiMergeRaw(shown, raw);
+  assert.deepEqual(out[1], [26900, '08001', 'Bloc 1, escala A']);
+  assert.equal(out[2][0], 1234.5);
+  assert.equal(out[2][2], '4,000 €');   // text escrit a mà: no es toca
+  assert.equal(A.xiParseNumber(String(out[1][0])), 26900);
 });
