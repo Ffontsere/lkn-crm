@@ -598,7 +598,7 @@ a.card-name:hover {
 }
 
 /* ── EXCEL IMPORT overlay ── */
-#excel-overlay { display:none; position:fixed; inset:0; background:rgba(15,56,48,0.55); align-items:center; justify-content:center; z-index:1004; backdrop-filter:blur(3px); padding:14px; }
+#excel-overlay { display:none; position:fixed; inset:0; background:rgba(15,56,48,0.55); align-items:center; justify-content:center; z-index:1006; backdrop-filter:blur(3px); padding:14px; }
 #excel-overlay.open { display:flex; }
 #excel-box { background:#fff; border-radius:12px; padding:0; width:760px; max-width:100%; max-height:90vh; box-shadow:0 16px 48px rgba(0,0,0,0.25); border-top:3px solid var(--lkn-teal); display:flex; flex-direction:column; overflow:hidden; }
 #excel-head { padding:18px 22px 14px; border-bottom:1px solid var(--border); display:flex; align-items:flex-start; gap:14px; }
@@ -1156,7 +1156,7 @@ table.ct input[type=checkbox] { width:16px; height:16px; accent-color:var(--lkn-
         <button id="bk-server-now">📷 Crear snapshot ara</button>
       </div>
       <div id="bk-server-list" class="bk-list">Carregant...</div>
-      <div style="font-size:11px; color:var(--text3); margin-top:6px">Es guarden automàticament a cada deploy. Màxim 10 snapshots.</div>
+      <div style="font-size:11px; color:var(--text3); margin-top:6px">Còpia automàtica cada nit i abans de desar (si l'última té més de 6 h). Es guarden les 30 últimes.</div>
     </div>
   </div>
 </div>
@@ -4636,6 +4636,15 @@ function xiParseCsv(text) {
   return { headers, rows };
 }
 
+// El text formatat d'un import porta separador de milers ("26,900 €") i s'interpretava
+// com a decimal (26,9). En aquests casos s'agafa el número real de la cel·la.
+function xiMergeRaw(shown, raw) {
+  return shown.map((r, i) => r.map((v, j) => {
+    const n = raw[i] && raw[i][j];
+    return typeof n === 'number' && /[,€$£]/.test(String(v)) ? Math.round(n * 100) / 100 : v;
+  }));
+}
+
 async function xiHandleFile(file) {
   document.getElementById('xi-map-status').className = 'xi-status';
   document.getElementById('xi-map-status').textContent = 'Llegint "' + file.name + '"...';
@@ -4654,7 +4663,9 @@ async function xiHandleFile(file) {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type:'array', cellDates:true });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const data = XLSX.utils.sheet_to_json(ws, { header:1, defval:'', raw:false });
+      const data = xiMergeRaw(
+        XLSX.utils.sheet_to_json(ws, { header:1, defval:'', raw:false }),
+        XLSX.utils.sheet_to_json(ws, { header:1, defval:'', raw:true }));
       if(data.length < 2) throw new Error('El fitxer ha de tenir capçalera + dades');
       headers = data[0].map(h => String(h==null?'':h).trim());
       rows = data.slice(1).filter(r => r.some(c => String(c==null?'':c).trim()));
