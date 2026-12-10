@@ -2,9 +2,19 @@
 // - HTML i fitxers propis: primer xarxa, si no hi ha connexió, la còpia en cache.
 // - Llibreries de cdnjs (Chart.js, SheetJS, ExcelJS): primer cache.
 // - Mai es guarda a cache la API del Worker (/crm-pipeline).
-const CACHE = "lkn-crm-v9";
+const CACHE = "lkn-crm-v10";
+// Tipografies (abans incrustades en base64 a index.html): es desen en instal·lar perquè funcionin sense connexió.
+const FONTS = [
+  "archivo-narrow-600", "archivo-narrow-700",
+  "dm-mono-500-latin", "dm-mono-500-latin-ext",
+  "dm-sans-latin", "dm-sans-latin-ext",
+  "open-sans-400", "open-sans-600", "open-sans-700"
+].map(f => `./fonts/${f}.woff2`);
 
-self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("install", e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FONTS)).catch(err => console.warn("SW: no s'han pogut desar les tipografies:", err)));
+});
 
 self.addEventListener("activate", e => {
   e.waitUntil(
